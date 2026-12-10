@@ -58,6 +58,29 @@ afterEach(() => {
 });
 
 describe('captured pass-through characterization', () => {
+  it('preserves an upstream zero overall with a positive telescope total on both surfaces', async () => {
+    const capture = captures['issue-36/probe-summary-amambay'];
+    network(() => capture);
+    const data = parity(
+      await runToolContract(summarizeOutages, {
+        entityType: 'region',
+        entityCode: '3349',
+        from: 1792800000,
+        until: 1792886400,
+      }),
+    );
+    expect(data.summaries).toEqual(capture);
+    expect(calls).toHaveLength(1);
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toEqual({
+      entityType: 'region',
+      entityCode: '3349',
+      from: '1792800000',
+      until: '1792886400',
+      extendWindow: '1209600',
+      limit: '20',
+      page: '0',
+    });
+  });
   it.each([
     [1792723199, 1792723200, [234]],
     [1792723200, 1792723200, [234]],
@@ -580,6 +603,58 @@ describe('unverified related membership', () => {
       }
     },
   );
+});
+
+describe('status recovery', () => {
+  it.each([
+    [
+      'rate limit',
+      JsonRpcErrorCode.RateLimited,
+      'upstream_rate_limited',
+      'Call ioda_get_status again later, waiting at least the reported retryAfter duration when present; avoid concurrent investigations.',
+      { status: 429, retryAfter: '60' },
+    ],
+    [
+      'timeout',
+      JsonRpcErrorCode.Timeout,
+      'upstream_timeout',
+      'Call ioda_get_status with a smaller lookbackHours or retry later after upstream collection timed out.',
+      {},
+    ],
+  ])('reroutes total %s errors', async (scenario, code, reason, hint, extra) => {
+    initIodaService({
+      fetch: (async (input, { signal } = {}) => {
+        calls.push(new URL(String(input)));
+        if (scenario === 'timeout') {
+          await new Promise<never>((_, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+          });
+        }
+        return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+      }) as typeof fetch,
+    });
+    const pending = runToolContract(getStatus, {
+      entityType: 'country',
+      entityCode: 'CM',
+      lookbackHours: 2,
+    });
+    await vi.advanceTimersByTimeAsync(45_000);
+    const result = await pending;
+    expect(calls.map((url) => [url.pathname, url.searchParams.get('datasource')])).toEqual([
+      ['/v2/outages/events', null],
+      ['/v2/outages/alerts', null],
+      ['/v2/signals/raw/country/CM', 'bgp'],
+      ['/v2/signals/raw/country/CM', 'ping-slash24'],
+      ['/v2/signals/raw/country/CM', 'merit-nt'],
+    ]);
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      error: { code, data: { reason, recovery: { hint }, ...extra } },
+    });
+    expect(rendered(result)).toContain(hint);
+    expect(rendered(result)).not.toContain('ioda_find_outages');
+    expect(rendered(result)).not.toContain('extendWindowSeconds');
+  });
 });
 
 describe('coarse aggregate interpretation', () => {

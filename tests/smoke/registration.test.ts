@@ -18,6 +18,7 @@ it('registers exactly the six read-only IODA tools, identity and lifecycle', asy
   expect(options).toMatchObject({
     name: 'ioda-outages-mcp-server',
     title: 'ioda-outages-mcp-server',
+    usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
     sessionMode: 'stateless',
     resources: [],
     prompts: [],
@@ -59,7 +60,7 @@ it('registers exactly the six read-only IODA tools, identity and lifecycle', asy
   const search = options.tools.find(
     (tool: { name: string }) => tool.name === 'ioda_search_entities',
   );
-  const overCap = { entityType: 'region', limit: 1001 };
+  const overCap = { entityType: 'region', limit: 2801 };
   expect(search.input.safeParse(overCap).success).toBe(true);
   vi.stubEnv('IODA_CLAMP_LIMITS', 'false');
   try {
@@ -69,7 +70,7 @@ it('registers exactly the six read-only IODA tools, identity and lifecycle', asy
   }
   try {
     expect(search.input.safeParse(overCap).success).toBe(false);
-    expect(search.input.safeParse({ ...overCap, limit: 1000 }).success).toBe(true);
+    expect(search.input.safeParse({ ...overCap, limit: 2800 }).success).toBe(true);
   } finally {
     await options.teardown();
   }

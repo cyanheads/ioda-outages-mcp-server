@@ -1,4 +1,25 @@
 {
+  "issue-36/probe-summary-amambay": [
+    {
+      "scores": {
+        "merit-nt.median": 1868895,
+        "overall": 0
+      },
+      "event_cnt": 1,
+      "entity": {
+        "code": "3349",
+        "name": "Amambay",
+        "subnames": [],
+        "type": "region",
+        "attrs": {
+          "fqid": "geo.netacuity.SA.PY.3349",
+          "country_code": "PY",
+          "country_name": "Paraguay",
+          "ne_region_id": "615"
+        }
+      }
+    }
+  ],
   "issue-11/probe-summary-1792723200": [
     {
       "scores": {

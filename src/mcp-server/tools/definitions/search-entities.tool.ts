@@ -56,14 +56,14 @@ const Output = z.object({
 });
 export const searchEntities = tool('ioda_search_entities', {
   description:
-    'Resolve country, region, autonomous-system, or geoasn (one ASN within a region or country) names and codes for outage investigations. Choose entityType and either query or entityCode; omit both to list the type. Countries use two letters, regions numeric IODA codes, ASNs decimal digits (AS prefix accepted), geoasns an ASN and a region or country code (40934-576, 59962-IR). Add relatedToType and relatedToCode to list entityType entities within one country, region, ASN, or geoasn, such as the regions or networks of a country; a scope combines with query. Region results can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. Metadata does not establish measurement coverage. Pages are zero-based; keep limit fixed when continuing.',
+    'Resolve country, region, autonomous-system, or geoasn (one ASN within a region or country) names and codes for outage investigations. Choose entityType and either query or entityCode; omit both to list the type. An exact entityCode lookup ends on page 0. Countries use two letters, regions numeric IODA codes, ASNs decimal digits (AS prefix accepted with optional whitespace), geoasns an ASN and a region or country code (40934-576, 59962-IR). Add relatedToType and relatedToCode to list entityType entities within one country, region, ASN, or geoasn, such as the regions or networks of a country; a scope combines with query. Region results can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. Metadata does not establish measurement coverage. Pages are zero-based; keep limit fixed when continuing.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     entityType: entityInputs.entityType,
     entityCode: filterInputs.entityCode,
     query: queryInput,
     ...scopeInputs,
-    ...pageInputs,
+    ...pageInputs('ioda_search_entities'),
   }),
   output: Output,
   enrichment,
@@ -161,12 +161,21 @@ export const searchEntities = tool('ioda_search_entities', {
     };
     const result = await getIodaService().searchEntities(request, ctx, { deadline });
     const empty = !result.entities.length;
-    // An empty first page reads by the inputs given: query advice only for a query.
-    const zeroHit = query
-      ? 'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.'
-      : filter.entityCode
-        ? `IODA lists no ${type} with entityCode ${filter.entityCode}. Call ioda_search_entities with entityType ${type} and the name as query to find its code.`
-        : `IODA lists no ${type} entities${scope ? ` within ${scope.relatedToType} ${scope.relatedToCode}` : ''}.`;
+    let emptyNotice: string | undefined;
+    if (empty) {
+      if (input.page > 0) {
+        emptyNotice = filter.entityCode
+          ? 'This page is empty. Exact entityCode lookups end on page 0; call ioda_search_entities with page 0 and the same entityType and entityCode.'
+          : emptyPageNotice('ioda_search_entities');
+      } else if (query) {
+        emptyNotice =
+          'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.';
+      } else if (filter.entityCode) {
+        emptyNotice = `IODA lists no ${type} with entityCode ${filter.entityCode}. Call ioda_search_entities with entityType ${type} and the name as query to find its code.`;
+      } else {
+        emptyNotice = `IODA lists no ${type} entities${scope ? ` within ${scope.relatedToType} ${scope.relatedToCode}` : ''}.`;
+      }
+    }
     return finish(
       Output,
       result,
@@ -176,7 +185,7 @@ export const searchEntities = tool('ioda_search_entities', {
           limit.notice,
           placeholderRegionNotice(result.entities),
           placeholderAsnNotice(result.entities),
-          empty && (input.page > 0 ? emptyPageNotice('ioda_search_entities') : zeroHit),
+          emptyNotice,
           empty && !input.page && scope && unknownScopeNotice,
         ],
         result.pagination,

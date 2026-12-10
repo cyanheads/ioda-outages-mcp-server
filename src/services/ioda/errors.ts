@@ -3,6 +3,7 @@
  * @module services/ioda/errors
  */
 import { constants } from 'node:os';
+import { z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 
 const TRANSPORT_CODES = new Set([
@@ -66,19 +67,23 @@ export type IodaTool =
   | 'ioda_get_alerts'
   | 'ioda_get_signals'
   | 'ioda_get_status';
+const IodaReasonSchema = z.enum([
+  'upstream_bad_request',
+  'upstream_unprocessable',
+  'entity_not_found',
+  'upstream_rate_limited',
+  'upstream_queue_full',
+  'upstream_schema',
+  'upstream_unavailable',
+  'upstream_timeout',
+  'upstream_unauthorized',
+  'upstream_forbidden',
+  'request_cancelled',
+]);
+
 /** Declared service failure surface. */
-export type IodaReason =
-  | 'upstream_bad_request'
-  | 'upstream_unprocessable'
-  | 'entity_not_found'
-  | 'upstream_rate_limited'
-  | 'upstream_queue_full'
-  | 'upstream_schema'
-  | 'upstream_unavailable'
-  | 'upstream_timeout'
-  | 'upstream_unauthorized'
-  | 'upstream_forbidden'
-  | 'request_cancelled';
+export type IodaReason = z.infer<typeof IodaReasonSchema>;
+
 /** Recovery text suitable for failure data or partial-status records. */
 export function recoveryFor(reason: IodaReason, tool: IodaTool): string {
   switch (reason) {
@@ -107,6 +112,8 @@ export function recoveryFor(reason: IodaReason, tool: IodaTool): string {
         return `Call ${tool} with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.`;
       if (tool === 'ioda_summarize_outages')
         return 'Call ioda_summarize_outages with an entityCode or a relatedToType and relatedToCode scope, a narrower window, or a smaller extendWindowSeconds, or retry later after upstream collection timed out.';
+      if (tool === 'ioda_get_status')
+        return 'Call ioda_get_status with a smaller lookbackHours or retry later after upstream collection timed out.';
       return `Call ${tool} with a narrower window or retry later after upstream collection timed out.`;
     case 'request_cancelled':
       return `Call ${tool} again only if the investigation is still needed.`;
@@ -139,6 +146,20 @@ export function iodaError(
     { cause: extra.cause },
   );
 }
+
+/** Route a classified IODA failure back to the calling tool, including errors enriched by retry. */
+export function rerouteRecovery(error: unknown, tool: IodaTool): unknown {
+  if (!(error instanceof McpError)) return error;
+  const reason = IodaReasonSchema.safeParse(error.data?.reason);
+  if (!reason.success) return error;
+  return new McpError(
+    error.code,
+    error.message,
+    { ...error.data, recovery: { hint: recoveryFor(reason.data, tool) } },
+    { cause: error.cause, ...(error.literals && { literals: error.literals }) },
+  );
+}
+
 /** Caller cancellation, distinct from deadline and upstream timeouts. */
 export function cancelledError(tool: IodaTool): McpError {
   return iodaError(

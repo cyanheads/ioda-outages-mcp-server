@@ -123,7 +123,7 @@ export const SummarySchema = z
         overall: z
           .number()
           .describe(
-            "IODA's ranking score: overlapping events from different sources are merged, each merged event scores the product of its sources' scores, and overall sums the merged events",
+            "IODA's ranking score sums the products for groups of overlapping events. Each product uses the highest event score for each fully qualified source identifier in its group. Overall excludes groups that contain only merit-nt and began more than three days before from. Their events still contribute to per-method totals and event_cnt.",
           ),
       })
       .catchall(z.number())

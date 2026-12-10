@@ -20,7 +20,6 @@ import { summarizeOutages } from '../../src/mcp-server/tools/definitions/summari
 import {
   archiveNotice,
   archivePosition,
-  cappedInput,
   clampExtendWindow,
   clampLimit,
   clampLookbackHours,
@@ -169,7 +168,7 @@ function failure(result: Result, code: number, reason?: string) {
 const lexicalTypeMessage =
   'Call ioda_search_entities with entityType country, region, asn, or geoasn; case and surrounding whitespace are accepted.';
 const lexicalCodeMessage =
-  'Use two country letters, decimal region digits, an optionally AS-prefixed ASN, or an ASN joined by a hyphen to region digits or two country letters; call ioda_search_entities to resolve a code.';
+  'Use two country letters, decimal region digits, an ASN, or an ASN joined by a hyphen to region digits or two country letters. ASN digits may follow AS with optional whitespace. Call ioda_search_entities to resolve a code.';
 function lexicalFailure(result: Result, name: string, field: string, message: string) {
   const error = failure(result, JsonRpcErrorCode.InvalidParams, 'invalid_arguments');
   expect(error.message).toBe(
@@ -186,6 +185,46 @@ beforeEach(() => {
 });
 
 describe('normalized transport compatibility', () => {
+  it.each([
+    ['asn', 'AS58224', '58224'],
+    ['country', 'AS', 'AS'],
+    ['geoasn', 'AS40934-IR', '40934-IR'],
+  ])('preserves compact exact %s code %s', async (entityType, entityCode, code) => {
+    network(() => envelope([]));
+    const data = parity(await runToolContract(searchEntities, { entityType, entityCode }));
+    expect(data.applied).toMatchObject({ entityType, entityCode: code });
+    expect(calls[0]?.searchParams.get('entityCode')).toBe(code);
+  });
+  it.each([
+    ['asn', 'AS 58224', '58224'],
+    ['asn', 'as  58224', '58224'],
+    ['asn', ' AS 58224 ', '58224'],
+    ['geoasn', 'AS 40934-576', '40934-576'],
+    ['geoasn', 'as 40934-ir', '40934-IR'],
+  ])('normalizes spaced AS codes for %s: %s', async (entityType, entityCode, code) => {
+    network(() => envelope([]));
+    const data = parity(await runToolContract(searchEntities, { entityType, entityCode }));
+    expect(data.applied).toMatchObject({ entityType, entityCode: code });
+    expect(calls[0]?.searchParams.get('entityCode')).toBe(code);
+  });
+  it.each([
+    [searchEntities, {}],
+    [findOutages, window],
+    [summarizeOutages, window],
+    [getAlerts, window],
+  ] as const)('normalizes spaced geoasn scope for %s', async (definition, bounds) => {
+    network(() => envelope([]));
+    const data = parity(
+      await runToolContract(definition, {
+        ...bounds,
+        entityType: 'asn',
+        relatedToType: 'geoasn',
+        relatedToCode: ' AS 40934-ir ',
+      }),
+    );
+    expect(data.applied).toMatchObject({ relatedToType: 'geoasn', relatedToCode: '40934-IR' });
+    expect(calls[0]?.searchParams.get('relatedTo')).toBe('geoasn/40934-IR');
+  });
   it.each([
     [
       { entityType: ' ASN ', entityCode: 123 },
@@ -272,6 +311,8 @@ describe('advertised lexical input patterns', () => {
               : field.endsWith('Code')
                 ? [
                     [' us ', true],
+                    [' AS 58224 ', true],
+                    ['as  40934-576', true],
                     [`aS${'0'.repeat(5000)}123-ir`, true],
                     ['0', true],
                     ['USA', false],
@@ -351,9 +392,14 @@ describe('advertised lexical input patterns', () => {
   it.each([
     [{ entityType: 'country', entityCode: '123' }, 'invalid_entity'],
     [{ entityType: 'region', entityCode: 'AS123' }, 'invalid_entity'],
+    [{ entityType: 'country', entityCode: 'AS 58224' }, 'invalid_entity'],
+    [{ entityType: 'region', entityCode: 'AS 58224' }, 'invalid_entity'],
+    [{ entityType: 'asn', entityCode: 'AS 0' }, 'invalid_entity'],
+    [{ entityType: 'asn', entityCode: 'AS 4294967296' }, 'invalid_entity'],
     [{ entityType: 'asn', entityCode: '4294967296' }, 'invalid_entity'],
     [{ entityType: 'geoasn', entityCode: '0-IR' }, 'invalid_entity'],
     [{ entityType: 'asn', relatedToType: 'country', relatedToCode: '123' }, 'invalid_scope'],
+    [{ entityType: 'asn', relatedToType: 'country', relatedToCode: 'AS 58224' }, 'invalid_scope'],
     [{ entityType: 'asn', relatedToType: 'country' }, 'invalid_scope'],
     [{ entityType: 'country', entityCode: 'IR', query: 'Iran' }, 'conflicting_search'],
   ] as const)('keeps semantic reason %s after lexical validation', async (input, reason) => {
@@ -383,6 +429,7 @@ describe('advertised lexical input patterns', () => {
     ['digits', 5000, (n: number) => '0'.repeat(n)],
     ['digit suffix failure', 1250, (n: number) => `${'0'.repeat(n)}-`],
     ['geoasn area suffix failure', 1250, (n: number) => `AS${'0'.repeat(n)}-${'0'.repeat(n)}!`],
+    ['AS prefix padding before failure', 1250, (n: number) => `AS${' '.repeat(n)}x`],
     ['query interior padding', 1250, (n: number) => `x${' '.repeat(n)}y`],
     ['padding before failure', 1250, (n: number) => `${' '.repeat(n)}${'a'.repeat(201)}`],
     ['long line ending in a break', 1250, (n: number) => `${'x'.repeat(n)}\ny`],
@@ -418,6 +465,45 @@ afterEach(() => {
 });
 
 describe('assembled contract parity', () => {
+  it('ends an exact lookup on page 0 and hides an upstream ASN fallback on later pages', async () => {
+    const input = { entityType: 'asn', entityCode: '10680', limit: 1 };
+    const record = {
+      code: '10680',
+      name: 'AS10680 (IU-RESEARCH)',
+      type: 'asn',
+      attrs: { ip_count: '10240' },
+    };
+    const placeholder = { code: '10680', name: 'AS10680', type: 'asn', attrs: { ip_count: '0' } };
+    network((url) => envelope([url.searchParams.get('page') === '0' ? record : placeholder]));
+    for (const page of [0, 1, 2]) {
+      const pending = runToolContract(searchEntities, { ...input, page });
+      await vi.advanceTimersByTimeAsync(2000);
+      const data = parity(await pending);
+      expect(data.entities).toEqual(page === 0 ? [record] : []);
+      expect(data.pagination).toEqual({ page, limit: 1, returned: page === 0 ? 1 : 0, more: 'no' });
+      expect(data.provenance).toMatchObject({
+        endpoint: 'https://api.ioda.inetintel.cc.gatech.edu/v2/entities/query',
+        fetchedAt: expect.any(String),
+      });
+      if (page > 0) expect(data.notice).toContain('This page is empty');
+      expect(data.notice ?? '').not.toMatch(/placeholder row|nextPage/);
+    }
+    expect(calls.map((url) => url.searchParams.get('page'))).toEqual(['0', '1', '2']);
+  });
+  it('keeps a first-page placeholder for an ASN IODA has no record of', async () => {
+    const row = { code: '4199999999', name: 'AS4199999999', type: 'asn', attrs: { ip_count: '0' } };
+    network(() => envelope([row]));
+    const data = parity(
+      await runToolContract(searchEntities, {
+        entityType: 'asn',
+        entityCode: '4199999999',
+        limit: 1,
+      }),
+    );
+    expect(data.entities).toEqual([row]);
+    expect(data.pagination).toEqual({ page: 0, limit: 1, returned: 1, more: 'no' });
+    expect(data.notice).toContain('placeholder row');
+  });
   it('preserves hostile nested entity data and all full-page enrichment', async () => {
     network(() => envelope([entity]));
     const result = await runToolContract(searchEntities, {
@@ -691,7 +777,6 @@ describe('served caps', () => {
     const asOf = now / 1000;
     const ctx = createMockContext();
     expect(SERVED_CAPS).toStrictEqual({
-      limit: 1000,
       maxPoints: 10000,
       lookbackHours: 24,
       extendWindowSeconds: 1209600,
@@ -702,10 +787,10 @@ describe('served caps', () => {
       notice:
         'limit 1001 exceeds the cap of 1000; served 1000. Every limit of 1000 or more serves the same pages.',
     });
-    expect(clampLimit(1500, 2, ctx, 'ioda_get_alerts')).toStrictEqual({
-      value: 1000,
+    expect(clampLimit(1800, 2, ctx, 'ioda_get_alerts')).toStrictEqual({
+      value: 1600,
       notice:
-        'limit 1500 exceeds the cap of 1000; served 1000. Page 2 starts after the first 2000 records. Every limit of 1000 or more serves the same pages.',
+        'limit 1800 exceeds the cap of 1600; served 1600. Page 2 starts after the first 3200 records. Every limit of 1600 or more serves the same pages.',
     });
     expect(clampMaxPoints(10000, ctx)).toStrictEqual({ value: 10000 });
     expect(clampMaxPoints(10001, ctx)).toStrictEqual({
@@ -746,7 +831,7 @@ describe('served caps', () => {
   it.each([1.5, 20.000000000000004])(
     'rejects limit %d with exactly one whole-number issue',
     (value) => {
-      const parsed = cappedInput('limit', 1).safeParse(value);
+      const parsed = searchEntities.input.shape.limit.safeParse(value);
       expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([
         'Use a whole number for limit.',
       ]);
@@ -775,11 +860,11 @@ describe('served caps', () => {
     const data = parity(
       await runToolContract(searchEntities, { entityType: 'region', limit: 2 ** 60 }),
     );
-    expect(query(calls[0])).toMatchObject({ limit: '1000' });
-    expect(data.applied).toMatchObject({ limit: 1000 });
+    expect(query(calls[0])).toMatchObject({ limit: '2800' });
+    expect(data.applied).toMatchObject({ limit: 2800 });
     // 2 ** 60 prints as its shortest round-trip decimal, as JSON.stringify writes it.
     expect(data.notice).toBe(
-      'limit 1152921504606847000 exceeds the cap of 1000; served 1000. Every limit of 1000 or more serves the same pages. IODA lists no region entities.',
+      'limit 1152921504606847000 exceeds the cap of 2800; served 2800. Every limit of 2800 or more serves the same pages. IODA lists no region entities.',
     );
   });
   it('logs each clamp with tool, input, requested and served, and nothing at the cap', () => {
@@ -1021,23 +1106,23 @@ describe('served caps', () => {
   });
   it('serves an over-cap search limit and composes its notice with the next page', async () => {
     network(() =>
-      envelope(Array.from({ length: 1000 }, (_, index) => ({ code: String(index), name: 'r' }))),
+      envelope(Array.from({ length: 2800 }, (_, index) => ({ code: String(index), name: 'r' }))),
     );
     const data = parity(
-      await runToolContract(searchEntities, { entityType: 'region', limit: 1500, page: 1 }),
+      await runToolContract(searchEntities, { entityType: 'region', limit: 2900, page: 1 }),
     );
-    expect(query(calls[0])).toEqual({ entityType: 'region', limit: '1000', page: '1' });
-    expect(data.applied).toEqual({ entityType: 'region', limit: 1000, page: 1 });
+    expect(query(calls[0])).toEqual({ entityType: 'region', limit: '2800', page: '1' });
+    expect(data.applied).toEqual({ entityType: 'region', limit: 2800, page: 1 });
     expect(data.pagination).toEqual({
       page: 1,
-      limit: 1000,
-      returned: 1000,
+      limit: 2800,
+      returned: 2800,
       more: 'possible',
       nextPage: 2,
     });
-    expect(data.truncated).toEqual({ shown: 1000, cap: 1000 });
+    expect(data.truncated).toEqual({ shown: 2800, cap: 2800 });
     expect(data.notice).toBe(
-      `limit 1500 exceeds the cap of 1000; served 1000. Page 1 starts after the first 1000 records. Every limit of 1000 or more serves the same pages. ${nextPage}`,
+      `limit 2900 exceeds the cap of 2800; served 2800. Page 1 starts after the first 2800 records. Every limit of 2800 or more serves the same pages. ${nextPage}`,
     );
   });
   it('serves over-cap event limit and extension and composes them with the empty-page notice', async () => {
@@ -1063,16 +1148,16 @@ describe('served caps', () => {
     const data = parity(
       await runToolContract(getAlerts, {
         ...window,
-        limit: 1001,
+        limit: 1601,
         extendWindowSeconds: 1209601,
         page: 3,
       }),
     );
-    expect(query(calls[0])).toMatchObject({ limit: '1000', extendWindow: '1209600', page: '3' });
-    expect(data.applied).toMatchObject({ limit: 1000, extendWindowSeconds: 1209600, page: 3 });
-    expect(data.pagination).toEqual({ page: 3, limit: 1000, returned: 0, more: 'no' });
+    expect(query(calls[0])).toMatchObject({ limit: '1600', extendWindow: '1209600', page: '3' });
+    expect(data.applied).toMatchObject({ limit: 1600, extendWindowSeconds: 1209600, page: 3 });
+    expect(data.pagination).toEqual({ page: 3, limit: 1600, returned: 0, more: 'no' });
     expect(data.notice).toBe(
-      'limit 1001 exceeds the cap of 1000; served 1000. Page 3 starts after the first 3000 records. Every limit of 1000 or more serves the same pages. extendWindowSeconds 1209601 exceeds the cap of 1209600; served 1209600. Transitions more than 1209600 seconds before from are not returned. To reach them, call ioda_get_alerts at page 0 with from 1792537199, until 1792540800, extendWindowSeconds 1209600, and the other filters unchanged. This page is empty. Call ioda_get_alerts with page 0 and unchanged filters, or return to the previous page.',
+      'limit 1601 exceeds the cap of 1600; served 1600. Page 3 starts after the first 4800 records. Every limit of 1600 or more serves the same pages. extendWindowSeconds 1209601 exceeds the cap of 1209600; served 1209600. Transitions more than 1209600 seconds before from are not returned. To reach them, call ioda_get_alerts at page 0 with from 1792537199, until 1792540800, extendWindowSeconds 1209600, and the other filters unchanged. This page is empty. Call ioda_get_alerts with page 0 and unchanged filters, or return to the previous page.',
     );
   });
   it('keeps a transition after until and routes both sides of an older over-cap alert window', async () => {
@@ -1296,12 +1381,13 @@ describe('whole pages at the served caps', () => {
   });
   const named = (index: number) => ({ code: String(index), name: 'n' });
   const lists = [
-    ['ioda_search_entities', searchEntities, {}, named],
+    ['ioda_search_entities', searchEntities, {}, named, 2800],
     [
       'ioda_find_outages',
       findOutages,
       day,
       (index: number) => ({ entity: named(index), from: day.from, until: day.until, score: 1 }),
+      1000,
     ],
     [
       'ioda_summarize_outages',
@@ -1312,33 +1398,35 @@ describe('whole pages at the served caps', () => {
         scores: { overall: 2100 - index },
         event_cnt: 1,
       }),
+      1700,
     ],
     [
       'ioda_get_alerts',
       getAlerts,
       day,
       (index: number) => ({ entity: named(index), datasource: 'bgp', time: day.from }),
+      1600,
     ],
   ] as const;
   it.each(lists)(
-    'serves %s at limit 1000 unchanged and 1001 at 1000 with a notice naming both',
-    async (_, definition, bounds, row) => {
+    'serves %s at its limit and names both requested and served counts when clamped',
+    async (_, definition, bounds, row, cap) => {
       const input = { ...bounds, entityType: 'asn' };
-      network(paged(2100, row));
-      let data = parity(await runToolContract(definition, { ...input, limit: 1000 }));
-      expect(calls[0]?.searchParams.get('limit')).toBe('1000');
-      expect(data.applied).toMatchObject({ limit: 1000 });
-      expect(data.pagination).toMatchObject({ limit: 1000, returned: 1000 });
+      network(paged(cap * 2 + 1, row));
+      let data = parity(await runToolContract(definition, { ...input, limit: cap }));
+      expect(calls[0]?.searchParams.get('limit')).toBe(String(cap));
+      expect(data.applied).toMatchObject({ limit: cap });
+      expect(data.pagination).toMatchObject({ limit: cap, returned: cap });
       expect(rowGuidance(data.notice)).toBe(nextPage);
-      network(paged(2100, row));
-      data = parity(await runToolContract(definition, { ...input, limit: 1001, page: 1 }));
-      expect(calls[1]?.searchParams.get('limit')).toBe('1000');
+      network(paged(cap * 2 + 1, row));
+      data = parity(await runToolContract(definition, { ...input, limit: cap + 1, page: 1 }));
+      expect(calls[1]?.searchParams.get('limit')).toBe(String(cap));
       expect(calls[1]?.searchParams.get('page')).toBe('1');
-      expect(data.applied).toMatchObject({ limit: 1000, page: 1 });
-      expect(data.pagination).toMatchObject({ page: 1, limit: 1000, returned: 1000 });
-      expect(data.truncated).toEqual({ shown: 1000, cap: 1000 });
+      expect(data.applied).toMatchObject({ limit: cap, page: 1 });
+      expect(data.pagination).toMatchObject({ page: 1, limit: cap, returned: cap });
+      expect(data.truncated).toEqual({ shown: cap, cap });
       expect(rowGuidance(data.notice)).toBe(
-        `limit 1001 exceeds the cap of 1000; served 1000. Page 1 starts after the first 1000 records. Every limit of 1000 or more serves the same pages. ${nextPage}`,
+        `limit ${cap + 1} exceeds the cap of ${cap}; served ${cap}. Page 1 starts after the first ${cap} records. Every limit of ${cap} or more serves the same pages. ${nextPage}`,
       );
     },
   );
@@ -1404,13 +1492,13 @@ describe('whole pages at the served caps', () => {
       expect(property).not.toHaveProperty('maximum');
     },
   );
-  const clampedLimit =
-    'Default 20; a larger value returns at most 1000 and says so. Keep fixed when continuing.';
+  const clampedLimit = (cap: number) =>
+    `Default 20; a larger value returns at most ${cap} and says so. Keep fixed when continuing.`;
   it.each([
-    ['ioda_search_entities', 'limit', searchEntities, clampedLimit],
-    ['ioda_find_outages', 'limit', findOutages, clampedLimit],
-    ['ioda_summarize_outages', 'limit', summarizeOutages, clampedLimit],
-    ['ioda_get_alerts', 'limit', getAlerts, clampedLimit],
+    ['ioda_search_entities', 'limit', searchEntities, clampedLimit(2800)],
+    ['ioda_find_outages', 'limit', findOutages, clampedLimit(1000)],
+    ['ioda_summarize_outages', 'limit', summarizeOutages, clampedLimit(1700)],
+    ['ioda_get_alerts', 'limit', getAlerts, clampedLimit(1600)],
     [
       'ioda_get_signals',
       'maxPoints',
@@ -1435,7 +1523,6 @@ describe('whole pages at the served caps', () => {
 });
 
 describe('IODA_CLAMP_LIMITS=false', () => {
-  const caps = { limit: 1000, maxPoints: 10000, lookbackHours: 24, extendWindowSeconds: 1209600 };
   /** Definitions from a fresh module graph, imported before the environment is parsed. */
   const strict = {} as {
     searchEntities: typeof searchEntities;
@@ -1493,59 +1580,63 @@ describe('IODA_CLAMP_LIMITS=false', () => {
     getSignals: { ...window, ...entityInput, source: 'bgp' },
     getStatus: entityInput,
   };
-  const limit = 'Default 20, at most 1000. Keep fixed when continuing.';
+  const limit = (cap: number) => `Default 20, at most ${cap}. Keep fixed when continuing.`;
   const fields = [
-    ['ioda_search_entities', 'searchEntities', 'limit', limit],
-    ['ioda_find_outages', 'findOutages', 'limit', limit],
-    ['ioda_summarize_outages', 'summarizeOutages', 'limit', limit],
-    ['ioda_get_alerts', 'getAlerts', 'limit', limit],
+    ['ioda_search_entities', 'searchEntities', 'limit', limit(2800), 2800],
+    ['ioda_find_outages', 'findOutages', 'limit', limit(1000), 1000],
+    ['ioda_summarize_outages', 'summarizeOutages', 'limit', limit(1700), 1700],
+    ['ioda_get_alerts', 'getAlerts', 'limit', limit(1600), 1600],
     [
       'ioda_get_signals',
       'getSignals',
       'maxPoints',
       'Upstream aggregation target, not a local sample cap; smaller targets lose temporal resolution. Default 200, at most 10000.',
+      10000,
     ],
     [
       'ioda_get_status',
       'getStatus',
       'lookbackHours',
       'Hours before the captured invocation time; at most 24. The exact window is returned.',
+      24,
     ],
     [
       'ioda_find_outages',
       'findOutages',
       'extendWindowSeconds',
       'Seconds before from to search for the start of an event overlapping the window, and after until for its recovery; only overlapping events are returned. Defaults to 1209600 (14 days) with entityType and 86400 (one day) without it, because large global extensions can time out; the applied value is echoed. At most 1209600. Zero may miss long-running detections.',
+      1209600,
     ],
     [
       'ioda_summarize_outages',
       'summarizeOutages',
       'extendWindowSeconds',
       "Seconds before from to search for the start of an event overlapping the window, and after until for its recovery; defaults to 1209600 (14 days), IODA's default. At most 1209600. Large extensions on type-only rankings can time out; zero may miss long-running detections.",
+      1209600,
     ],
     [
       'ioda_get_alerts',
       'getAlerts',
       'extendWindowSeconds',
       'Seconds before from and after until to also return transitions from; zero, the default, returns only transitions inside the window. Without entityType, large extensions are slow globally and can time out, so add entityType or keep the extension small. At most 1209600 (14 days).',
+      1209600,
     ],
   ] as const;
   it.each(fields)(
     'advertises %s.%s with its cap as maximum and the strict description',
-    (_, key, field, description) => {
+    (_, key, field, description, cap) => {
       const schema = strict[key].input['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
       expect((schema.properties as Record<string, Record<string, unknown>>)[field]).toMatchObject({
         type: 'integer',
         minimum: field === 'extendWindowSeconds' ? 0 : 1,
-        maximum: caps[field],
+        maximum: cap,
         description,
       });
     },
   );
   it.each(fields)(
     'rejects %s.%s one over its cap before HTTP and forwards the cap unchanged',
-    async (name, key, field) => {
-      const cap = caps[field];
+    async (name, key, field, _, cap) => {
       const run = (value: number) =>
         runToolContract(strict[key], { ...minimal[key], [field]: value } as never);
       strictNetwork(() => {
@@ -1860,7 +1951,14 @@ describe('errors visible on both consumption paths', () => {
     network(
       () => new Response('private upstream text', { status, headers: { 'Retry-After': '17' } }),
     );
-    failure(await runToolContract(searchEntities, { entityType: 'country' }), code, reason);
+    const result = await runToolContract(searchEntities, { entityType: 'country' });
+    const error = failure(result, code, reason);
+    if (status === 429) {
+      expect(error.data).toMatchObject({ retryable: true, retryAfter: '17' });
+      expect(text(result)).toContain(
+        '(reason upstream_rate_limited · retryable · retry after `17`)',
+      );
+    }
     expect(calls).toHaveLength(1);
   });
   it('rejects conflicting normalized search and malformed entity pairs before HTTP', async () => {
@@ -3155,7 +3253,7 @@ describe('unknown entity codes', () => {
     [
       'a known entityCode past its only page',
       { entityType: 'country', entityCode: 'IR', page: 1 },
-      pastEnd,
+      'This page is empty. Exact entityCode lookups end on page 0; call ioda_search_entities with page 0 and the same entityType and entityCode.',
     ],
     ['a query', { entityType: 'region', query: ' atlantis ' }, shorterQuery],
     ['a query past the end', { entityType: 'region', query: 'atlantis', page: 2 }, pastEnd],
@@ -3458,7 +3556,7 @@ describe('placeholder regions', () => {
       await runToolContract(summarizeOutages, { ...window, entityType: 'region', limit: 2000 }),
     );
     expect(data.notice).toBe(
-      `limit 2000 exceeds the cap of 1000; served 1000. Every limit of 1000 or more serves the same pages. ${congoCatchAll}`,
+      `limit 2000 exceeds the cap of 1700; served 1700. Every limit of 1700 or more serves the same pages. ${congoCatchAll}`,
     );
     network(() => envelope(congoEvents));
     const events = parity(
@@ -3557,7 +3655,7 @@ describe('empty windows against the detection archive start', () => {
     [
       'ioda_summarize_outages with a clamped limit',
       () => runToolContract(summarizeOutages, { ...shutdown, entityType: 'country', limit: 2000 }),
-      `limit 2000 exceeds the cap of 1000; served 1000. Every limit of 1000 or more serves the same pages. ${before}`,
+      `limit 2000 exceeds the cap of 1700; served 1700. Every limit of 1700 or more serves the same pages. ${before}`,
     ],
     [
       'ioda_get_alerts for one entity',
@@ -4508,7 +4606,15 @@ describe('outage summary ranking', () => {
       openWorldHint: true,
     });
     expect(summarizeOutages.description).toContain(
-      "IODA merges overlapping events from different sources, scores each merged event as the product of its sources' scores, and sums the merged events into overall;",
+      'IODA groups overlapping events and multiplies the highest event score for each fully qualified source identifier in each group.',
+    );
+    const overall = summarizeOutages.output.shape.summaries.element.shape.scores.shape.overall;
+    for (const description of [summarizeOutages.description, overall.description]) {
+      expect(description).toContain('only merit-nt and began more than three days before from');
+      expect(description).toContain('per-method totals and event_cnt');
+    }
+    expect(overall.description).toContain(
+      'highest event score for each fully qualified source identifier',
     );
     expect(summarizeOutages.description).toContain(
       'Scores are window totals for ranking the rows of one request, not current status, and are not comparable across requests with different windows.',
@@ -4749,17 +4855,17 @@ describe('outage summary ranking', () => {
     });
     expect(data.applied).toMatchObject({ extendWindowSeconds: 0 });
   });
-  it('serves limit 1000 and a 1209600 extension unchanged, and over-cap values at the caps with notices', async () => {
+  it('serves limit 1700 and a 1209600 extension unchanged, and over-cap values at the caps with notices', async () => {
     network(() => envelope([]));
     let data = parity(
       await runToolContract(summarizeOutages, {
         ...window,
         entityType: 'region',
-        limit: 1000,
+        limit: 1700,
         extendWindowSeconds: 1209600,
       }),
     );
-    expect(query(calls[0])).toMatchObject({ limit: '1000', extendWindow: '1209600' });
+    expect(query(calls[0])).toMatchObject({ limit: '1700', extendWindow: '1209600' });
     expect(data.notice).toBe(zeroHit);
 
     network(() => envelope([]));
@@ -4767,15 +4873,15 @@ describe('outage summary ranking', () => {
       await runToolContract(summarizeOutages, {
         ...window,
         entityType: 'region',
-        limit: 1001,
+        limit: 1701,
         extendWindowSeconds: 12096000,
         page: 2,
       }),
     );
-    expect(query(calls[1])).toMatchObject({ limit: '1000', extendWindow: '1209600', page: '2' });
-    expect(data.applied).toMatchObject({ limit: 1000, extendWindowSeconds: 1209600, page: 2 });
+    expect(query(calls[1])).toMatchObject({ limit: '1700', extendWindow: '1209600', page: '2' });
+    expect(data.applied).toMatchObject({ limit: 1700, extendWindowSeconds: 1209600, page: 2 });
     expect(data.notice).toBe(
-      `limit 1001 exceeds the cap of 1000; served 1000. Page 2 starts after the first 2000 records. Every limit of 1000 or more serves the same pages. extendWindowSeconds 12096000 exceeds the cap of 1209600; served 1209600. Events overlapping the window that began more than 1209600 seconds before from are not counted, or are counted from a later start. To check one entity for such an event, call ioda_find_outages with this entityType, that entity's code as entityCode, from 1789858801, until 1792537201, and extendWindowSeconds 1209600, then keep only the events whose until is at or after 1792537200. ${pastEnd}`,
+      `limit 1701 exceeds the cap of 1700; served 1700. Page 2 starts after the first 3400 records. Every limit of 1700 or more serves the same pages. extendWindowSeconds 12096000 exceeds the cap of 1209600; served 1209600. Events overlapping the window that began more than 1209600 seconds before from are not counted, or are counted from a later start. To check one entity for such an event, call ioda_find_outages with this entityType, that entity's code as entityCode, from 1789858801, until 1792537201, and extendWindowSeconds 1209600, then keep only the events whose until is at or after 1792537200. ${pastEnd}`,
     );
   });
   it.each([

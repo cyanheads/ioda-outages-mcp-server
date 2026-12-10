@@ -66,7 +66,7 @@ export const findOutages = tool('ioda_find_outages', {
     ...filterInputs,
     ...scopeInputs,
     ...windowInputs,
-    ...pageInputs,
+    ...pageInputs('ioda_find_outages'),
     ignoreMethods: ignoreMethodsInput,
     order: EventOrderSchema.default('time_asc').describe(
       'time_asc (oldest start first, default), time_desc (newest start first), or score_desc (highest raw event score first). Use source with score_desc because scores from different sources use different scales. Keep fixed across pages.',

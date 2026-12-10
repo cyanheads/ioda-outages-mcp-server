@@ -405,10 +405,47 @@ describe('network seam', () => {
       reason: 'upstream_forbidden',
       status: 403,
       recovery: {
-        hint: 'The keyless public endpoint refused access. Retry ioda_find_outages later; no API key is required.',
+        hint: 'The keyless public endpoint refused access. Retry ioda_get_status later; no API key is required.',
       },
     });
     expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+  it('preserves the sanitized event failure cause after its retry', async () => {
+    const deny = () => new Response(null, { status: 403 });
+    const fetcher = statusFetch(
+      {
+        events: () => {
+          throw Object.assign(new Error('private upstream details'), { code: 'ECONNREFUSED' });
+        },
+        alerts: deny,
+        bgp: deny,
+        'ping-slash24': deny,
+        'merit-nt': deny,
+      },
+      '/v2/signals/raw/country/US',
+    );
+    const pending = service(fetcher).getStatusEvidence(
+      { entityType: 'country', entityCode: 'US', asOf: 1792540800, lookbackHours: 1 },
+      createMockContext(),
+      budget(),
+    );
+    const rejected = pending.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(12000);
+    const error = await rejected;
+    expect(error).toMatchObject({
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      message: 'IODA network request failed. (failed after 2 attempts)',
+      data: {
+        reason: 'upstream_unavailable',
+        retryAttempts: 2,
+        recovery: {
+          hint: 'Retry ioda_get_status later after the public upstream service recovers.',
+        },
+      },
+    });
+    if (!(error instanceof McpError) || !(error.cause instanceof McpError)) throw error;
+    expect(error.cause.cause).toMatchObject({ code: 'ECONNREFUSED', message: 'ECONNREFUSED' });
+    expect(fetcher).toHaveBeenCalledTimes(6);
   });
   it('shares the deadline across status components and cancels unstarted work', async () => {
     let calls = 0;
@@ -1095,7 +1132,7 @@ describe('upstream timeout recovery', () => {
     ],
     [
       'ioda_get_status',
-      'Call ioda_get_status with a narrower window or retry later after upstream collection timed out.',
+      'Call ioda_get_status with a smaller lookbackHours or retry later after upstream collection timed out.',
     ],
     [
       'ioda_search_entities',

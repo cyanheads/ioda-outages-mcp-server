@@ -28,11 +28,18 @@ import type { AlertRequest, EventRequest, SummaryRequest } from '@/services/ioda
  * notice, unless IODA_CLAMP_LIMITS=false makes the cap the schema maximum.
  */
 export const SERVED_CAPS = {
-  limit: 1000,
   maxPoints: MAX_POINTS,
   lookbackHours: 24,
   extendWindowSeconds: 1209600,
 } as const;
+/** Page sizes measured independently for each list tool's rendered rows. */
+const PAGE_LIMITS = {
+  ioda_search_entities: 2800,
+  ioda_find_outages: 1000,
+  ioda_summarize_outages: 1700,
+  ioda_get_alerts: 1600,
+} as const;
+type PagedTool = keyof typeof PAGE_LIMITS;
 type CappedInput = keyof typeof SERVED_CAPS;
 const clamping = () => activeServerConfig().clampLimits;
 /**
@@ -44,8 +51,7 @@ const clamping = () => activeServerConfig().clampLimits;
  * module is imported, before `setup()` parses the environment, so a schema that read the mode
  * when built (`z.lazy` included, which resolves on that first emission) would keep the default.
  */
-export function cappedInput(name: CappedInput, minimum: number) {
-  const cap = SERVED_CAPS[name];
+function countInput(name: CappedInput | 'limit', minimum: number, cap: number) {
   const whole = `Use a whole number for ${name}.`;
   return z
     .number()
@@ -63,12 +69,15 @@ export function cappedInput(name: CappedInput, minimum: number) {
       });
     });
 }
+/** Whole-number non-page input with its shared served cap. */
+export function cappedInput(name: CappedInput, minimum: number) {
+  return countInput(name, minimum, SERVED_CAPS[name]);
+}
 /**
  * The JSON Schema metadata of a {@link cappedInput}, applied last: its description and
  * `maximum` are getters, read each time `tools/list` emits the schema.
  */
-export function cappedMeta(name: CappedInput, describe: (clamped: boolean, cap: number) => string) {
-  const cap = SERVED_CAPS[name];
+function countMeta(cap: number, describe: (clamped: boolean, cap: number) => string) {
   return {
     type: 'integer',
     get description() {
@@ -79,11 +88,15 @@ export function cappedMeta(name: CappedInput, describe: (clamped: boolean, cap: 
     },
   };
 }
+/** Dynamic description and clamp-mode maximum for a non-page count. */
+export function cappedMeta(name: CappedInput, describe: (clamped: boolean, cap: number) => string) {
+  return countMeta(SERVED_CAPS[name], describe);
+}
 
 /** Flag-free grammars preserve case and padding in the advertised JSON Schema. */
 const inputGrammars = {
   type: '[cC][oO][uU][nN][tT][rR][yY]|[rR][eE][gG][iI][oO][nN]|[aA][sS][nN]|[gG][eE][oO][aA][sS][nN]',
-  code: '[a-zA-Z]{2}|(?:[aA][sS])?[0-9]+(?:-(?:[0-9]+|[a-zA-Z]{2}))?',
+  code: '[a-zA-Z]{2}|(?:[aA][sS]\\s*)?[0-9]+(?:-(?:[0-9]+|[a-zA-Z]{2}))?',
   numericSource:
     '[bB][gG][pP]|[pP][iI][nN][gG]-[sS][lL][aA][sS][hH]24|[mM][eE][rR][iI][tT]-[nN][tT]',
 };
@@ -95,10 +108,10 @@ function inputPattern(grammar: string, optionalBlank: boolean): RegExp {
 const typeMessage =
   'Call ioda_search_entities with entityType country, region, asn, or geoasn; case and surrounding whitespace are accepted.';
 const codeMessage =
-  'Use two country letters, decimal region digits, an optionally AS-prefixed ASN, or an ASN joined by a hyphen to region digits or two country letters; call ioda_search_entities to resolve a code.';
+  'Use two country letters, decimal region digits, an ASN, or an ASN joined by a hyphen to region digits or two country letters. ASN digits may follow AS with optional whitespace. Call ioda_search_entities to resolve a code.';
 const entityDescriptions = {
   type: 'country, region, asn, or geoasn (one ASN within a region or country); whitespace and case are normalized.',
-  code: 'Two-letter country code, IODA numeric region code, decimal ASN (AS prefix accepted), or geoasn code joining an ASN and a region or country code (40934-576, 59962-IR); resolve names with ioda_search_entities and pass a returned code here.',
+  code: 'Two-letter country code, IODA numeric region code, decimal ASN, or geoasn code joining an ASN and a region or country code (40934-576, 59962-IR). ASN digits may follow AS with optional whitespace. Resolve names with ioda_search_entities and pass a returned code here.',
 };
 /** Optional query grammar measures UTF-16 code units between the first and last non-whitespace. */
 export const queryInput = z
@@ -195,11 +208,11 @@ export const scopeInputs = {
  * One upstream page with a fixed limit across continuation calls. `page` has no cap, so it keeps
  * `.int()`: its advertised safe-integer maximum is the bound `pagination.page` echoes.
  */
-export const pageInputs = {
-  limit: cappedInput('limit', 1)
+export const pageInputs = (tool: PagedTool) => ({
+  limit: countInput('limit', 1, PAGE_LIMITS[tool])
     .default(20)
     .meta(
-      cappedMeta('limit', (clamped, cap) =>
+      countMeta(PAGE_LIMITS[tool], (clamped, cap) =>
         clamped
           ? `Default 20; a larger value returns at most ${cap} and says so. Keep fixed when continuing.`
           : `Default 20, at most ${cap}. Keep fixed when continuing.`,
@@ -211,7 +224,7 @@ export const pageInputs = {
     .min(0)
     .default(0)
     .describe('Zero-based upstream page; restart at 0 when changing limit.'),
-};
+});
 /** The UTC day of an archive start, as YYYY-MM-DD. */
 function archiveDay(series: keyof typeof ARCHIVE_STARTS): string {
   return new Date(ARCHIVE_STARTS[series] * 1000).toISOString().slice(0, 10);
@@ -299,7 +312,7 @@ export function entityType(value: string): EntityType {
   return type;
 }
 /** An ASN, optionally AS-prefixed, a hyphen, then region digits or two country letters. */
-const GEOASN_CODE = /^(?:as)?(\d+)-(\d+|[a-z]{2})$/i;
+const GEOASN_CODE = /^(?:as\s*)?(\d+)-(\d+|[a-z]{2})$/i;
 /** Decimal digits without leading zeros; zero and ASNs past 32 bits name no entity. */
 function positive(digits: string, asn: boolean): string | undefined {
   const canonical = digits.replace(/^0+/, '');
@@ -328,7 +341,7 @@ function canonicalCode(type: EntityType, raw: string): { code: string } | { prob
     const areaCode = /^\d/.test(area) ? positive(area, false) : area.toUpperCase();
     return asnCode && areaCode ? { code: `${asnCode}-${areaCode}` } : outOfRange;
   }
-  const digits = type === 'asn' ? raw.replace(/^as/i, '') : raw;
+  const digits = type === 'asn' ? raw.replace(/^as\s*/i, '') : raw;
   if (!/^\d+$/.test(digits))
     return { problem: 'Region and ASN codes require positive decimal digits.' };
   const code = positive(digits, type === 'asn');
@@ -475,13 +488,13 @@ const clampCounter = createCounter(
  * caller-chosen, so it goes on the log line only.
  */
 function serve(
-  name: CappedInput,
+  name: CappedInput | 'limit',
+  cap: number,
   requested: number,
   ctx: Context,
   tool: IodaTool,
   rest: (cap: number) => string,
 ): Served {
-  const cap = SERVED_CAPS[name];
   if (requested <= cap) return { value: requested };
   ctx.log.info(`Served ${name} at its cap`, { tool, input: name, requested, served: cap });
   clampCounter.add(1, { [ATTR_MCP_TOOL_NAME]: tool, 'ioda.input.name': name });
@@ -491,9 +504,10 @@ function serve(
   };
 }
 /** Pages count served records, so a later page starts after page × cap records. */
-export function clampLimit(requested: number, page: number, ctx: Context, tool: IodaTool): Served {
+export function clampLimit(requested: number, page: number, ctx: Context, tool: PagedTool): Served {
   return serve(
     'limit',
+    PAGE_LIMITS[tool],
     requested,
     ctx,
     tool,
@@ -505,6 +519,7 @@ export function clampLimit(requested: number, page: number, ctx: Context, tool: 
 export function clampMaxPoints(requested: number, ctx: Context): Served {
   return serve(
     'maxPoints',
+    SERVED_CAPS.maxPoints,
     requested,
     ctx,
     'ioda_get_signals',
@@ -516,15 +531,22 @@ export function clampMaxPoints(requested: number, ctx: Context): Served {
  * span at most 31 days: a longer uncovered span is named by its latest 31 days.
  */
 export function clampLookbackHours(requested: number, asOf: number, ctx: Context): Served {
-  return serve('lookbackHours', requested, ctx, 'ioda_get_status', (cap) => {
-    const until = asOf - cap * 3600;
-    const call = (from: number) =>
-      `call ioda_find_outages, ioda_get_alerts, or ioda_get_signals (once per source) with the same entityType and entityCode, from ${from} and until ${until}`;
-    const uncoveredSeconds = (requested - cap) * 3600;
-    if (uncoveredSeconds <= MAX_WINDOW_SECONDS)
-      return `For the uncovered earlier window, ${call(until - uncoveredSeconds)}.`;
-    return `The uncovered earlier window spans ${requested - cap} hours, over the 31-day window limit. For its latest 31 days, ${call(until - MAX_WINDOW_SECONDS)}; for earlier hours back to from ${until - uncoveredSeconds}, repeat with adjacent windows of at most 31 days, each ending at the previous from.`;
-  });
+  return serve(
+    'lookbackHours',
+    SERVED_CAPS.lookbackHours,
+    requested,
+    ctx,
+    'ioda_get_status',
+    (cap) => {
+      const until = asOf - cap * 3600;
+      const call = (from: number) =>
+        `call ioda_find_outages, ioda_get_alerts, or ioda_get_signals (once per source) with the same entityType and entityCode, from ${from} and until ${until}`;
+      const uncoveredSeconds = (requested - cap) * 3600;
+      if (uncoveredSeconds <= MAX_WINDOW_SECONDS)
+        return `For the uncovered earlier window, ${call(until - uncoveredSeconds)}.`;
+      return `The uncovered earlier window spans ${requested - cap} hours, over the 31-day window limit. For its latest 31 days, ${call(until - MAX_WINDOW_SECONDS)}; for earlier hours back to from ${until - uncoveredSeconds}, repeat with adjacent windows of at most 31 days, each ending at the previous from.`;
+    },
+  );
 }
 /**
  * IODA selects alert transitions from `from − extension` to `until + extension`. Alerts return
@@ -541,23 +563,30 @@ export function clampExtendWindow(
   now: number,
   ctx: Context,
 ): Served {
-  return serve('extendWindowSeconds', requested, ctx, tool, (cap) => {
-    const shift = Math.min(requested - cap, MAX_WINDOW_SECONDS - 1);
-    const from = window.from - shift;
-    const earlier = `from ${from}, until ${Math.min(window.until, from + MAX_WINDOW_SECONDS)}`;
-    const keep = `then keep only the events whose until is at or after ${window.from}.`;
-    if (tool === 'ioda_find_outages')
-      return `An event overlapping the window that began more than ${cap} seconds before from can be missing or reported with a later start. To search earlier starts, call ioda_find_outages at page 0 with ${earlier}, extendWindowSeconds ${cap}, and the other filters unchanged, ${keep}`;
-    if (tool === 'ioda_summarize_outages')
-      return `Events overlapping the window that began more than ${cap} seconds before from are not counted, or are counted from a later start. To check one entity for such an event, call ioda_find_outages with this entityType, that entity's code as entityCode, ${earlier}, and extendWindowSeconds ${cap}, ${keep}`;
-    const nowSeconds = Math.floor(now / 1000);
-    const alerts = `call ioda_get_alerts at page 0 with ${earlier}, extendWindowSeconds ${cap}, and the other filters unchanged`;
-    // Transitions past until + cap exist only once that moment has passed.
-    if (window.until + cap >= nowSeconds)
-      return `Transitions more than ${cap} seconds before from are not returned. To reach them, ${alerts}.`;
-    const until = Math.min(nowSeconds, window.until + shift);
-    return `Transitions more than ${cap} seconds before from or after until are not returned. To reach the earlier ones, ${alerts}; for the later ones, use from ${Math.max(window.from, until - MAX_WINDOW_SECONDS)} and until ${until} instead.`;
-  });
+  return serve(
+    'extendWindowSeconds',
+    SERVED_CAPS.extendWindowSeconds,
+    requested,
+    ctx,
+    tool,
+    (cap) => {
+      const shift = Math.min(requested - cap, MAX_WINDOW_SECONDS - 1);
+      const from = window.from - shift;
+      const earlier = `from ${from}, until ${Math.min(window.until, from + MAX_WINDOW_SECONDS)}`;
+      const keep = `then keep only the events whose until is at or after ${window.from}.`;
+      if (tool === 'ioda_find_outages')
+        return `An event overlapping the window that began more than ${cap} seconds before from can be missing or reported with a later start. To search earlier starts, call ioda_find_outages at page 0 with ${earlier}, extendWindowSeconds ${cap}, and the other filters unchanged, ${keep}`;
+      if (tool === 'ioda_summarize_outages')
+        return `Events overlapping the window that began more than ${cap} seconds before from are not counted, or are counted from a later start. To check one entity for such an event, call ioda_find_outages with this entityType, that entity's code as entityCode, ${earlier}, and extendWindowSeconds ${cap}, ${keep}`;
+      const nowSeconds = Math.floor(now / 1000);
+      const alerts = `call ioda_get_alerts at page 0 with ${earlier}, extendWindowSeconds ${cap}, and the other filters unchanged`;
+      // Transitions past until + cap exist only once that moment has passed.
+      if (window.until + cap >= nowSeconds)
+        return `Transitions more than ${cap} seconds before from are not returned. To reach them, ${alerts}.`;
+      const until = Math.min(nowSeconds, window.until + shift);
+      return `Transitions more than ${cap} seconds before from or after until are not returned. To reach the earlier ones, ${alerts}; for the later ones, use from ${Math.max(window.from, until - MAX_WINDOW_SECONDS)} and until ${until} instead.`;
+    },
+  );
 }
 /**
  * Two-space JSON layout, except arrays holding only numbers and nulls stay on one line.

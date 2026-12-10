@@ -22,6 +22,7 @@ await createApp({
   prompts: [],
   skills: 'skills',
   sessionMode: 'stateless',
+  usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
   setup: () => {
     getServerConfig();
     initIodaService();

@@ -5,7 +5,7 @@
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
 import { IodaApiClient } from './api-client.js';
-import { cancelledError, type IodaTool, iodaError } from './errors.js';
+import { cancelledError, type IodaTool, iodaError, rerouteRecovery } from './errors.js';
 import {
   AlertSchema,
   EntitySchema,
@@ -168,9 +168,13 @@ export class IodaService {
       ctx,
       budget,
     );
+    // IODA synthesizes an ASN row on an empty exact page, including past the first page.
+    const entities = input.entityCode && input.page > 0 ? [] : result.data;
     return {
-      entities: result.data,
-      pagination: pagination(input.page, input.limit, result.data.length),
+      entities,
+      pagination: input.entityCode
+        ? { page: input.page, limit: input.limit, returned: entities.length, more: 'no' }
+        : pagination(input.page, input.limit, entities.length),
       provenance: result.provenance,
     };
   }
@@ -374,7 +378,7 @@ export class IodaService {
       eventOutcome.status === 'rejected' &&
       outcomes.every((outcome) => outcome.status === 'rejected')
     )
-      throw eventOutcome.reason;
+      throw rerouteRecovery(eventOutcome.reason, 'ioda_get_status');
     const components = [
       componentOutcome('events', 'ioda_find_outages', eventOutcome),
       componentOutcome('alerts', 'ioda_get_alerts', alertOutcome),

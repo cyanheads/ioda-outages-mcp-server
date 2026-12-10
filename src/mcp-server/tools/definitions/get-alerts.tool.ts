@@ -59,7 +59,7 @@ export const getAlerts = tool('ioda_get_alerts', {
     ...filterInputs,
     ...scopeInputs,
     ...windowInputs,
-    ...pageInputs,
+    ...pageInputs('ioda_get_alerts'),
     ignoreMethods: ignoreMethodsInput,
     extendWindowSeconds: cappedInput('extendWindowSeconds', 0)
       .default(0)
