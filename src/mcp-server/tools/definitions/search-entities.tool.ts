@@ -73,7 +73,7 @@ export const searchEntities = tool('ioda_search_entities', {
       reason: 'invalid_entity',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'entityCode is incompatible with entityType, zero or out of range.',
+      when: 'entityCode is incompatible with entityType or out of range (region 0 is valid).',
       recovery:
         'Call ioda_search_entities with entityType and query to resolve a country, region, ASN, or geoasn, then call ioda_search_entities with the selected entityType and a returned code as entityCode.',
     },

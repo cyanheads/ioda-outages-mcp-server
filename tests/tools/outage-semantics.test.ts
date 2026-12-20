@@ -598,6 +598,10 @@ describe('unverified related membership', () => {
         if (endpoint !== 'summary') expect(data.notice).toContain('"source":"bgp"');
         if (endpoint === 'events') expect(data.notice).toContain('"includeAlerts":true');
         expect(data.notice).toContain('remove relatedToType and relatedToCode');
+        expect(data.notice).toContain('"entityCodes":["<returned code>","<another code>"]');
+        expect(data.notice).toContain(
+          '500 distinct codes per call, or 20 for windows longer than 28 days',
+        );
         expect(data.pagination).toMatchObject({ more: count === 2 ? 'possible' : 'no' });
         expect(calls).toHaveLength(count + 1);
       }

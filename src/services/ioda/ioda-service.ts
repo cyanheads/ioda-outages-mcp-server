@@ -187,7 +187,7 @@ export class IodaService {
         from: input.from,
         until: input.until,
         entityType: input.entityType,
-        entityCode: input.entityCode,
+        entityCode: input.entityCodes?.join(',') ?? input.entityCode,
         relatedTo: relatedTo(input),
         datasource: input.source,
         includeAlerts: input.includeAlerts,
@@ -227,7 +227,7 @@ export class IodaService {
         from: input.from,
         until: input.until,
         entityType: input.entityType,
-        entityCode: input.entityCode,
+        entityCode: input.entityCodes?.join(',') ?? input.entityCode,
         relatedTo: relatedTo(input),
         ignoreMethods: input.ignoreMethods?.length ? input.ignoreMethods.join(',') : undefined,
         extendWindow: input.extendWindowSeconds,
@@ -258,7 +258,7 @@ export class IodaService {
         from: input.from,
         until: input.until,
         entityType: input.entityType,
-        entityCode: input.entityCode,
+        entityCode: input.entityCodes?.join(',') ?? input.entityCode,
         relatedTo: scope,
         ignoreMethods: input.ignoreMethods?.length ? input.ignoreMethods.join(',') : undefined,
         datasource: input.source,
@@ -339,8 +339,9 @@ export class IodaService {
   async getStatusEvidence(
     input: StatusRequest,
     ctx: Context,
-    budget: RequestBudget,
+    { deadline }: RequestBudget,
   ): Promise<StatusEvidence> {
+    const budget: RequestBudget = { deadline, statusComponent: true };
     const entity = { entityType: input.entityType, entityCode: input.entityCode };
     const window = { from: input.asOf - input.lookbackHours * 3600, until: input.asOf };
     const numericSignals = (source: NumericSource) =>

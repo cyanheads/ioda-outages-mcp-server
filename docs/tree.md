@@ -1,6 +1,6 @@
 # ioda-outages-mcp-server - Directory Structure
 
-Generated on: 2026-11-21 17:00:22
+Generated on: 2026-12-20 22:11:56
 
 ```text
 ioda-outages-mcp-server/
@@ -203,6 +203,7 @@ ioda-outages-mcp-server/
 ├── server.json
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 

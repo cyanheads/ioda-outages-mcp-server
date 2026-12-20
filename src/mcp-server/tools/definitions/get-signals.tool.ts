@@ -68,7 +68,7 @@ const semantics = {
   gtr: {
     measurement: 'Google product traffic from the Google Transparency Report',
     caveat:
-      "Compare a country with its own history, not with other countries. A gtr alert's value is the bucket starting at its time divided by 1,000,000 and truncated; its historyValue is a forecast baseline on that scale that this series does not carry.",
+      "Compare a country with its own history, not with other countries. IODA divides the gtr detector's values by 1,000,000 and truncates them. The raw bucket at the alert time often matches value after scaling but can differ. Judge a drop from the alert's paired value and historyValue. This series does not include the forecast baseline.",
   },
 } satisfies Record<SignalSource, { measurement: string; caveat: string }>;
 const missingData = 'Missing data does not establish healthy connectivity.';
@@ -178,7 +178,7 @@ export const getSignals = tool('ioda_get_signals', {
       reason: 'invalid_entity',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'entityCode is incompatible with entityType, zero or out of range.',
+      when: 'entityCode is incompatible with entityType or out of range (region 0 is valid).',
       recovery:
         'Call ioda_search_entities with entityType and query to resolve a country, region, ASN, or geoasn, then call ioda_get_signals with the selected entityType and a returned code as entityCode.',
     },

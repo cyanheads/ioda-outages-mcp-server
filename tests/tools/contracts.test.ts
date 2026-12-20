@@ -185,6 +185,30 @@ beforeEach(() => {
 });
 
 describe('normalized transport compatibility', () => {
+  it('keeps the catch-all warning on a direct lookup of padded region zero', async () => {
+    network(() =>
+      envelope([{ code: '0', name: 'Unknown Region in Unknown Country', type: 'region' }]),
+    );
+    const data = parity(
+      await runToolContract(searchEntities, { entityType: 'region', entityCode: '000' }),
+    );
+    expect(query(calls[0])).toMatchObject({ entityType: 'region', entityCode: '0' });
+    expect(data.applied).toMatchObject({ entityCode: '0' });
+    expect(data.notice).toContain('Region 0 is an IODA geolocation catch-all');
+  });
+  it('uses direct region zero in the signal path', async () => {
+    network(() => envelope([[]]));
+    const data = parity(
+      await runToolContract(getSignals, {
+        ...window,
+        entityType: 'region',
+        entityCode: '0',
+        source: 'bgp',
+      }),
+    );
+    expect(calls[0]?.pathname).toBe('/v2/signals/raw/region/0');
+    expect(data.applied).toMatchObject({ entityCode: '0' });
+  });
   it.each([
     ['asn', 'AS58224', '58224'],
     ['country', 'AS', 'AS'],
@@ -980,8 +1004,8 @@ describe('served caps', () => {
       `extendWindowSeconds ${requested} exceeds the cap of 1209600; served 1209600.`;
     const nowSeconds = now / 1000;
     /** A one-hour window ending 2,000,000 seconds before now, so until + 1209600 is still past. */
-    const old = { from: nowSeconds - 2003600, until: nowSeconds - 2000000 };
-    const month = { from: nowSeconds - 2678400, until: nowSeconds };
+    const old = { from: nowSeconds - 2003600, until: nowSeconds - 2000000, entityCode: 'IR' };
+    const month = { from: nowSeconds - 2678400, until: nowSeconds, entityCode: 'IR' };
     const tails = [
       [
         'events: from moves back by the uncovered 790400 seconds, until kept',
@@ -1997,7 +2021,7 @@ describe('errors visible on both consumption paths', () => {
     ],
     [
       { from: window.until - 31 * 86400 - 1, until: window.until },
-      'The window spans 2678401 seconds, over the 31-day limit of 2678400.',
+      'The window spans 2678401 seconds. IODA accepts at most 28 days, or 31 days with entityCode or 1–20 distinct entityCodes.',
     ],
     [
       { from: now - 3600000, until: now },
@@ -2019,38 +2043,87 @@ describe('errors visible on both consumption paths', () => {
     const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_window');
     expect(error.message).toBe(message);
     expect(error.data?.recovery?.hint).toBe(
-      'Call ioda_get_alerts with integer Unix seconds from < until <= now and a window no longer than 31 days; split longer investigations into adjacent windows; shared boundaries can duplicate detections.',
+      'Call ioda_get_alerts with integer Unix seconds from < until <= now and a window no longer than 28 days, or 31 days with entityCode or 1–20 distinct entityCodes. Split longer investigations into adjacent windows. Shared boundaries can duplicate detections.',
     );
     expect(text(result)).toContain(`Error: ${message}`);
     expect(calls).toHaveLength(0);
   });
+  it('collects a typed ranking body at 20 seconds with the original extension', async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        timer = setTimeout(() => {
+          controller.enqueue(new TextEncoder().encode('{"data":[]}'));
+          controller.close();
+        }, 20_000);
+      },
+      cancel() {
+        clearTimeout(timer);
+      },
+    });
+    network(() => new Response(body));
+    const pending = runToolContract(summarizeOutages, { ...window, entityType: 'country' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(parity(await pending).applied).toMatchObject({
+      ...window,
+      extendWindowSeconds: 1209600,
+    });
+    expect(calls).toHaveLength(1);
+    expect(query(calls[0])).toMatchObject({ ...seconds, extendWindow: '1209600' });
+  });
   it.each([
+    [
+      'ioda_search_entities',
+      () => runToolContract(searchEntities, { entityType: 'country' }),
+      30_000,
+      'Call ioda_search_entities with a smaller limit and page 0, or retry later after upstream collection timed out.',
+    ],
+    [
+      'ioda_find_outages',
+      () => runToolContract(findOutages, { ...window, entityType: 'country' }),
+      30_000,
+      'Call ioda_find_outages with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.',
+    ],
+    [
+      'ioda_get_alerts',
+      () => runToolContract(getAlerts, { ...window, entityType: 'country' }),
+      30_000,
+      'Call ioda_get_alerts with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.',
+    ],
     [
       'ioda_find_outages',
       () => runToolContract(findOutages, window),
+      10_000,
       'Call ioda_find_outages with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.',
     ],
     [
       'ioda_get_alerts',
       () => runToolContract(getAlerts, window),
+      10_000,
       'Call ioda_get_alerts with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.',
     ],
     [
       'ioda_get_signals',
       () => runToolContract(getSignals, { ...window, ...entityInput, source: 'bgp' }),
+      30_000,
       'Call ioda_get_signals with a narrower window or retry later after upstream collection timed out.',
     ],
     [
       'ioda_summarize_outages',
       () => runToolContract(summarizeOutages, { ...window, entityType: 'region' }),
+      30_000,
       'Call ioda_summarize_outages with an entityCode or a relatedToType and relatedToCode scope, a narrower window, or a smaller extendWindowSeconds, or retry later after upstream collection timed out.',
     ],
   ] as const)(
     '%s reports an exchange that outlives the per-attempt timeout with its declared levers',
-    async (_, run, hint) => {
-      network(() => new Promise<never>(() => {}) as unknown as Response);
+    async (_, run, timeoutMs, hint) => {
+      const cancel = vi.fn();
+      network(() => new Response(new ReadableStream({ cancel })));
       const pending = run();
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(timeoutMs - 1);
+      expect(cancel).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cancel).toHaveBeenCalledOnce();
       const result = await pending;
       const error = failure(result, JsonRpcErrorCode.Timeout, 'upstream_timeout');
       expect(error.message).toBe('IODA collection timed out.');
@@ -2436,6 +2509,274 @@ describe('numeric source units', () => {
   });
 });
 
+describe('outage selections', () => {
+  it.each([findOutages, getAlerts])(
+    'checks the window and source exclusions before invalid entity filters on %s',
+    async (tool) => {
+      network(() => envelope([]));
+      const conflict = {
+        ...window,
+        entityType: 'country',
+        source: 'bgp',
+        ignoreMethods: ['bgp.*'],
+      };
+      for (const invalid of [{ entityCode: '1' }, { relatedToType: 'country' }]) {
+        const input = { ...conflict, ...invalid };
+        failure(
+          await runToolContract(tool, { ...input, until: 1 }),
+          JsonRpcErrorCode.ValidationError,
+          'invalid_window',
+        );
+        const result = await runToolContract(tool, input);
+        const error = failure(result, JsonRpcErrorCode.ValidationError);
+        expect(error.data?.reason).toBe('invalid_ignore_methods');
+        expect(error.data?.recovery?.hint).toContain('conflicting source.*');
+        expect(text(result)).toContain('conflicting source.\\*');
+      }
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  const codes = Array.from({ length: 501 }, (_, i) => String(i + 1));
+  const month = { from: window.until - 2678400, until: window.until };
+  const broad = { from: window.until - 2419200, until: window.until };
+  const tools = [
+    [findOutages, 'events', event],
+    [getAlerts, 'alerts', alert],
+    [summarizeOutages, 'summaries', { scores: { overall: 4 }, event_cnt: 2 }],
+  ] as const;
+
+  it.each(tools)(
+    'keeps provider order for a single normalized selection on %s',
+    async (tool, key, sample) => {
+      const rows = ['TV', 'CI'].map((code) => ({ ...sample, entity: { code, name: code } }));
+      network(() => envelope(rows));
+      const data = parity(
+        await runToolContract(tool, {
+          ...month,
+          entityType: 'country',
+          entityCodes: [' ci ', 'CI', 'ZZ', 'TV', 'PF'],
+          limit: 500,
+        }),
+      );
+      expect(calls).toHaveLength(1);
+      expect(query(calls[0])).toMatchObject({ entityCode: 'CI,ZZ,TV,PF', limit: '500' });
+      expect(data.applied).toMatchObject({ entityCodes: ['CI', 'ZZ', 'TV', 'PF'] });
+      expect(data.applied).not.toHaveProperty('entityCode');
+      expect(data[key]).toEqual(rows);
+      expect(data.notice).toContain('No rows for ZZ, PF');
+      expect(data.notice).toContain('neither coverage nor an all-clear');
+    },
+  );
+
+  it.each(tools)(
+    'serves 28 days and rejects another second before dispatch on %s',
+    async (tool) => {
+      const input = {
+        ...broad,
+        entityType: 'region',
+        relatedToType: 'country',
+        relatedToCode: 'DO',
+      };
+      network(() => envelope([]));
+      const valid = await runToolContract(tool, input);
+      expect(parity(valid).applied).toMatchObject(input);
+      expect(text(valid)).toMatch(
+        /"applied": \{[^}]*"entityType"[^}]*"relatedToType"[^}]*"relatedToCode"[^}]*"from"[^}]*"until"/,
+      );
+      const result = await runToolContract(tool, { ...input, from: input.from - 1 });
+      const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_window');
+      for (const value of [
+        error.message,
+        error.data?.recovery?.hint,
+        text(result),
+        tool.input.shape.from.description,
+        tool.input.shape.until.description,
+      ]) {
+        expect(value).toMatch(/28 days.*31 days.*20/);
+      }
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    [{}, broad, false],
+    [{ entityType: 'country' }, broad, false],
+    [{ entityType: 'country', entityCode: 'IR' }, month, true],
+    [{ entityType: 'asn', entityCodes: [...codes.slice(0, 20), 'AS01'] }, month, true],
+    [{ entityType: 'asn', entityCodes: codes.slice(0, 21) }, broad, false],
+  ] satisfies [Partial<z.input<typeof findOutages.input>>, typeof window, boolean][])(
+    'applies the window ceiling to %j after deduplication',
+    async (filter, bounds, extended) => {
+      network(() => envelope([]));
+      const input = { ...bounds, ...filter };
+      const data = parity(await runToolContract(findOutages, input));
+      expect(data.applied).toMatchObject(bounds);
+      expect(bounds.until - bounds.from).toBe((extended ? 31 : 28) * 86400);
+      failure(
+        await runToolContract(findOutages, { ...input, from: bounds.from - 1 }),
+        JsonRpcErrorCode.ValidationError,
+        'invalid_window',
+      );
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    [{ entityCodes: [] }, 'invalid_entity'],
+    [{ entityCodes: ['US'] }, 'invalid_entity'],
+    [{ entityType: 'country', entityCodes: ['IR'], entityCode: 'IR' }, 'invalid_entity'],
+    [{ entityType: 'country', entityCodes: ['IR', ' '] }, 'invalid_entity'],
+    [{ entityType: 'country', entityCodes: ['IR', 'wrong'] }, 'invalid_entity'],
+    [{ entityType: 'asn', entityCodes: codes }, 'invalid_entity'],
+    [{ entityType: 'asn', entityCodes: ['AS000'] }, 'invalid_entity'],
+    [{ entityType: 'geoasn', entityCodes: ['1-0'] }, 'invalid_entity'],
+    [
+      { entityType: 'asn', entityCodes: ['1'], relatedToCode: 'FI', relatedToType: 'country' },
+      'invalid_scope',
+    ],
+  ] satisfies [Partial<z.input<typeof getAlerts.input>>, string][])(
+    'never dispatches an invalid selection %j',
+    async (filter, reason) => {
+      network(() => envelope([]));
+      const result = await runToolContract(getAlerts, { ...window, ...filter });
+      const error = failure(result, JsonRpcErrorCode.ValidationError, reason);
+      if (filter.entityCodes.some((code) => code === 'wrong'))
+        expect(error.message).toContain('wrong');
+      expect(text(result)).toContain(error.message);
+      expect(calls).toHaveLength(0);
+    },
+  );
+  it('never widens a typed empty selection into a ranking', async () => {
+    network(() => envelope([]));
+    failure(
+      await runToolContract(summarizeOutages, {
+        ...window,
+        entityType: 'country',
+        entityCodes: [],
+      }),
+      JsonRpcErrorCode.ValidationError,
+      'invalid_entity',
+    );
+    expect(calls).toHaveLength(0);
+  });
+  it('sends 500 distinct ASNs once despite duplicate inputs', async () => {
+    network(() => envelope([]));
+    const selected = codes.slice(0, 500);
+    const data = parity(
+      await runToolContract(summarizeOutages, {
+        ...window,
+        entityType: 'asn',
+        entityCodes: [...selected, ' AS01 ', 'as500'],
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(query(calls[0]).entityCode).toBe(selected.join(','));
+    expect(data.applied).toMatchObject({ entityCodes: selected });
+    expect(data.notice).toContain('498, 499, 500');
+  });
+  it.each([
+    ['region', ['000', '0', '0003'], '0,3'],
+    ['geoasn', ['AS0001-002', '1-2', '2-ir'], '1-2,2-IR'],
+  ] as const)(
+    'normalizes each %s code without claiming missing members on complete results',
+    async (entityType, entityCodes, expected) => {
+      network(() =>
+        envelope(expected.split(',').map((code) => ({ ...event, entity: { code, name: code } }))),
+      );
+      const data = parity(
+        await runToolContract(findOutages, {
+          ...window,
+          entityType,
+          entityCodes: [...entityCodes],
+        }),
+      );
+      expect(query(calls[0]).entityCode).toBe(expected);
+      expect(data.notice).toBeUndefined();
+    },
+  );
+  it.each([0, 1, 2, 3])(
+    'pages explicit alerts without inferring absence on page %i',
+    async (page) => {
+      network(() => envelope(page < 2 ? [alert] : []));
+      const data = parity(
+        await runToolContract(getAlerts, {
+          ...window,
+          entityType: 'country',
+          entityCodes: ['US', 'ZZ'],
+          page,
+          limit: 1,
+        }),
+      );
+      expect(query(calls[0])).toMatchObject({
+        page: String(page),
+        limit: '1',
+        entityCode: 'US,ZZ',
+      });
+      expect(data.pagination).toMatchObject(
+        page < 2 ? { more: 'possible', nextPage: page + 1 } : { more: 'no' },
+      );
+      expect(data.notice).not.toContain('No rows for');
+      expect(data.notice).not.toContain('scoped');
+    },
+  );
+  it('keeps both alert recovery windows within the broad limit', async () => {
+    network(() => envelope([]));
+    const data = parity(
+      await runToolContract(getAlerts, {
+        from: 1750000000,
+        until: 1752419200,
+        extendWindowSeconds: 12096000,
+      }),
+    );
+    const recipes = [...String(data.notice).matchAll(/from (\d+)(?:,| and) until (\d+)/g)];
+    expect(recipes).toHaveLength(2);
+    for (const [, from, until] of recipes) {
+      expect(Number(until) - Number(from)).toBe(2419200);
+      network(() => envelope([]));
+      parity(
+        await runToolContract(getAlerts, {
+          from: Number(from),
+          until: Number(until),
+          extendWindowSeconds: 1209600,
+        }),
+      );
+    }
+  });
+  it('never repeats a credential in a rejected member', async () => {
+    network(() => envelope([]));
+    const result = await runToolContract(findOutages, {
+      ...window,
+      entityType: 'country',
+      entityCodes: ['CI', 'Bearer private'],
+    });
+    const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_entity');
+    expect(error.message).toContain('Member 2');
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(calls).toHaveLength(0);
+  });
+  it('keeps an earlier recovery window in positive Unix seconds', async () => {
+    network(() => envelope([]));
+    const data = parity(
+      await runToolContract(findOutages, { from: 20, until: 900, extendWindowSeconds: 1300000 }),
+    );
+    expect(data.notice).toContain('with from 1, until 900,');
+  });
+  it('relays only the HTTP 400 reason on both surfaces', async () => {
+    network(() =>
+      Response.json(
+        { error: '  unsupported filter  ', data: 'private', metadata: { token: 'secret' } },
+        { status: 400 },
+      ),
+    );
+    const result = await runToolContract(findOutages, window);
+    const error = failure(result, JsonRpcErrorCode.InvalidParams, 'upstream_bad_request');
+    expect(error.message).toBe('IODA returned HTTP 400. unsupported filter');
+    expect(text(result)).toContain(error.message);
+    expect(JSON.stringify(result)).not.toMatch(/private|secret/);
+  });
+});
+
 describe('gtr signals', () => {
   /** /signals/raw/country/IR?datasource=gtr from 2019-11-14, its first six native buckets. */
   const iran = {
@@ -2456,7 +2797,7 @@ describe('gtr signals', () => {
     measurement: 'Google product traffic from the Google Transparency Report',
     unit: 'Traffic',
     caveat:
-      "Compare a country with its own history, not with other countries. A gtr alert's value is the bucket starting at its time divided by 1,000,000 and truncated; its historyValue is a forecast baseline on that scale that this series does not carry.",
+      "Compare a country with its own history, not with other countries. IODA divides the gtr detector's values by 1,000,000 and truncates them. The raw bucket at the alert time often matches value after scaling but can differ. Judge a drop from the alert's paired value and historyValue. This series does not include the forecast baseline.",
   };
   const countriesOnly =
     'IODA serves gtr for countries only. Call ioda_get_signals with source bgp, ping-slash24, or merit-nt for this entity, or with entityType country and a country code for gtr.';
@@ -3781,7 +4122,7 @@ describe('empty windows against the detection archive start', () => {
   it('states the archive starts in the shared from descriptions', () => {
     for (const definition of [findOutages, summarizeOutages, getAlerts])
       expect(definition.input.shape.from.description).toBe(
-        "Inclusive Unix seconds UTC; no milliseconds; window at most 31 days. IODA's API holds no outage detections before 2022-01-26 UTC.",
+        "Inclusive Unix seconds UTC; no milliseconds; window at most 28 days, or 31 days with entityCode or 1–20 distinct entityCodes. IODA's API holds no outage detections before 2022-01-26 UTC.",
       );
     expect(getSignals.input.shape.from.description).toBe(
       "Requested start Unix seconds UTC; window at most 31 days. Aligned returned buckets may begin earlier. IODA's API holds no merit-nt observations before 2022-01-09 UTC, no bgp before 2022-01-18, and no ping-slash24 before 2022-02-02.",
@@ -3811,7 +4152,7 @@ const origin = 'https://api.ioda.inetintel.cc.gatech.edu';
 describe('geoasn entity vocabulary', () => {
   const grammar =
     'geoasn codes are an ASN, a hyphen, and a numeric region code or two-letter country code, such as 40934-576 or 59962-IR; resolve names with ioda_search_entities.';
-  const range = 'ASN must be 1–4294967295; region codes must be positive.';
+  const range = 'ASN must be 1–4294967295; a geoasn region must be positive.';
   /** Captured /entities/query rows: geoasn rows carry object subnames, other types arrays. */
   const fortinet = {
     code: '40934-576',
@@ -3871,6 +4212,7 @@ describe('geoasn entity vocabulary', () => {
   it.each([
     ['country', ' us ', 'US'],
     ['region', ' 0576 ', '576'],
+    ['region', ' 000 ', '0'],
     ['asn', ' as000123 ', '123'],
     ['ASN', 'AS4294967295', '4294967295'],
   ])('keeps %s code %j canonical as %s', (type, code, canonical) => {
@@ -3884,15 +4226,12 @@ describe('geoasn entity vocabulary', () => {
       { entityType: 'country', entityCode: 'USA' },
       'Country codes require exactly two ASCII letters; resolve names with ioda_search_entities.',
     ],
-    [
-      { entityType: 'region', entityCode: 'AS12' },
-      'Region and ASN codes require positive decimal digits.',
-    ],
+    [{ entityType: 'region', entityCode: 'AS12' }, 'Region and ASN codes require decimal digits.'],
     [
       { entityType: 'asn', entityCode: '40934-576' },
-      'Region and ASN codes require positive decimal digits.',
+      'Region and ASN codes require decimal digits.',
     ],
-    [{ entityType: 'region', entityCode: '000' }, range],
+    [{ entityType: 'asn', entityCode: '000' }, range],
     [{ entityType: 'asn', entityCode: '4294967296' }, range],
     [{ entityCode: 'US' }, 'entityCode requires entityType.'],
   ])('keeps rejecting %j with its message', (input, message) => {
@@ -4132,7 +4471,7 @@ describe('relatedTo scope', () => {
   const pageOnly =
     'A relatedTo scope is served at page 0 only; IODA cannot continue scoped alerts.';
   const scopedRoute =
-    'Call ioda_get_alerts with page 0 and a narrower window, or list the scope entities with ioda_search_entities (same entityType and scope) and call ioda_get_alerts per entityCode.';
+    'Call ioda_get_alerts with page 0 and a narrower window, or page ioda_search_entities with the same entityType and scope. Remove both relatedTo fields and pass the selected codes together in entityCodes to ioda_get_alerts at page 0. Use up to 500 distinct codes per call, or 20 for windows longer than 28 days.';
   const fullScopedPage = `This scoped page is full and IODA cannot continue scoped alerts past page 0, so more transitions may exist. ${scopedRoute}`;
   const regionScope = { entityType: 'region', relatedToType: ' Country ', relatedToCode: 'ir' };
   /** Captured /entities/query?entityType=region&relatedTo=country/IR rows. */
@@ -4261,7 +4600,7 @@ describe('relatedTo scope', () => {
     ],
     [
       { entityType: 'asn', relatedToType: 'region', relatedToCode: '0' },
-      'relatedToCode does not fit relatedToType region: ASN must be 1–4294967295; region codes must be positive.',
+      'IODA ignores a region 0 scope. Use region 0 as a direct entityCode or choose another region for relatedToCode.',
     ],
     [
       { entityType: 'asn', relatedToType: 'geoasn', relatedToCode: '60627' },
@@ -4449,9 +4788,9 @@ describe('relatedTo scope', () => {
       ioda_search_entities:
         'Call ioda_search_entities with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields.',
       ioda_find_outages:
-        'Call ioda_find_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+        'Call ioda_find_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
       ioda_get_alerts:
-        'Call ioda_get_alerts at page 0 with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+        'Call ioda_get_alerts at page 0 with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
     };
     for (const [name, message, result] of results) {
       const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_scope');
@@ -4577,13 +4916,14 @@ describe('outage summary ranking', () => {
   ];
   const recoveries = {
     invalid_scope:
-      'Call ioda_summarize_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+      'Call ioda_summarize_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
   };
 
   it('advertises a required entityType, the shared scope and page inputs, and no source or orderBy', () => {
     expect(Object.keys(summarizeOutages.input.shape)).toEqual([
       'entityType',
       'entityCode',
+      'entityCodes',
       'relatedToType',
       'relatedToCode',
       'from',
@@ -4909,6 +5249,10 @@ describe('outage summary ranking', () => {
     const result = await runToolContract(summarizeOutages, window);
     const error = failure(result, JsonRpcErrorCode.InvalidParams);
     expect(error.data?.reason).toBe('invalid_arguments');
+    const invalidEntity = summarizeOutages.errors?.find(
+      (entry) => entry.reason === 'invalid_entity',
+    );
+    expect(invalidEntity?.when).not.toContain('lacks entityType');
     expect(
       error.message.endsWith(': entityType: Invalid input: expected string, received undefined'),
     ).toBe(true);
@@ -4968,7 +5312,7 @@ describe('outage summary ranking', () => {
     ],
     [
       { entityType: 'asn', relatedToType: 'region', relatedToCode: '0' },
-      'relatedToCode does not fit relatedToType region: ASN must be 1–4294967295; region codes must be positive.',
+      'IODA ignores a region 0 scope. Use region 0 as a direct entityCode or choose another region for relatedToCode.',
     ],
     [
       { entityType: 'region', entityCode: '1829', relatedToType: 'country', relatedToCode: 'IR' },
@@ -4997,7 +5341,7 @@ describe('outage summary ranking', () => {
     const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_window');
     expect(error.message).toBe('from 1792540800 is not before until 1792537200.');
     expect(error.data?.recovery?.hint).toBe(
-      'Call ioda_summarize_outages with integer Unix seconds from < until <= now and a window no longer than 31 days; split longer investigations into adjacent windows; shared boundaries can duplicate detections.',
+      'Call ioda_summarize_outages with integer Unix seconds from < until <= now and a window no longer than 28 days, or 31 days with entityCode or 1–20 distinct entityCodes. Split longer investigations into adjacent windows. Shared boundaries can duplicate detections.',
     );
     expect(calls).toHaveLength(0);
   });

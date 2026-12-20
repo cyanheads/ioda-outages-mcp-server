@@ -652,6 +652,21 @@ const statusNotFoundHint =
   'Call ioda_search_entities with entityType and the name as query, then retry ioda_get_status with the selected entityType and a returned code as entityCode.';
 const notFound = () => Response.json(missingEntity, { status: 400 });
 describe('missing metadata entity', () => {
+  it('keeps the missing-entity classification without echoing a signed URL', async () => {
+    const fetcher = statusFetch({
+      bgp: () =>
+        Response.json(
+          { error: 'cannot find corresponding metadata entity https://example.org/?sig=demo' },
+          { status: 400 },
+        ),
+    });
+    const { error } = (await settle(
+      service(fetcher).getNumericSignals(signalRequest, createMockContext(), budget()),
+    )) as { error: McpError };
+    expect(error.message).toBe(missingEntityMessage);
+    expect(error.data).toMatchObject({ reason: 'entity_not_found', status: 400 });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
   it('classifies the metadata-entity 400 as entity_not_found once, without upstream text', async () => {
     const fetcher = statusFetch({ bgp: notFound });
     const { error } = (await settle(
@@ -692,6 +707,7 @@ describe('missing metadata entity', () => {
         },
         { status: 400 },
       ),
+      'invalid datasource foo (must be one of the following [gtr, gtr-sarima, gtr-norm, merit-nt, bgp, ping-slash24, ping-slash24-loss, ping-slash24-latency, upstream-delay-penult-asns, upstream-delay-penult-e2e-latency, mozilla])',
     ],
     [
       'reversed window',
@@ -699,7 +715,25 @@ describe('missing metadata entity', () => {
         { error: 'from (1792560768) must be earlier than until (1792557168)', data: null },
         { status: 400 },
       ),
+      'from (1792560768) must be earlier than until (1792557168)',
     ],
+    ['blank', Response.json({ error: '  ' }, { status: 400 })],
+    ['plain access key', Response.json({ error: 'access_key=demo' }, { status: 400 })],
+    ['plain comparison', Response.json({ error: 'from = until' }, { status: 400 }), 'from = until'],
+    [
+      'userinfo',
+      Response.json({ error: 'failed https://example:password@example.org/' }, { status: 400 }),
+    ],
+    ['query credentials', Response.json({ error: 'invalid key?api_key=secret' }, { status: 400 })],
+    [
+      'signed URL',
+      Response.json({ error: 'invalid https://example.org/?X-Amz-Signature=abc' }, { status: 400 }),
+    ],
+    [
+      'access key',
+      Response.json({ error: 'invalid https://example.org/?access_key=abc' }, { status: 400 }),
+    ],
+    ['authorization', Response.json({ error: 'Authorization: Bearer something' }, { status: 400 })],
     ['non-JSON', new Response('cannot find corresponding metadata entity 0', { status: 400 })],
     ['empty', new Response('', { status: 400 })],
     ['bodiless', new Response(null, { status: 400 })],
@@ -709,6 +743,7 @@ describe('missing metadata entity', () => {
         { error: 'lookup failed: cannot find corresponding metadata entity 0', data: null },
         { status: 400 },
       ),
+      'lookup failed: cannot find corresponding metadata entity 0',
     ],
     [
       'non-string error',
@@ -724,16 +759,21 @@ describe('missing metadata entity', () => {
         { status: 400 },
       ),
     ],
-  ])('keeps a %s HTTP 400 as upstream_bad_request without retry', async (_, response) => {
-    const fetcher = statusFetch({ bgp: () => response });
-    const { error } = (await settle(
-      service(fetcher).getNumericSignals(signalRequest, createMockContext(), budget()),
-    )) as { error: McpError };
-    expect(error.code).toBe(JsonRpcErrorCode.InvalidParams);
-    expect(error.message).toBe('IODA returned HTTP 400.');
-    expect(error.data).toMatchObject({ reason: 'upstream_bad_request', status: 400 });
-    expect(fetcher).toHaveBeenCalledOnce();
-  });
+  ] as const)(
+    'keeps a %s HTTP 400 as upstream_bad_request without retry',
+    async (_, response, detail?: string) => {
+      const fetcher = statusFetch({ bgp: () => response });
+      const { error } = (await settle(
+        service(fetcher).getNumericSignals(signalRequest, createMockContext(), budget()),
+      )) as { error: McpError };
+      expect(error.code).toBe(JsonRpcErrorCode.InvalidParams);
+      expect(error.message).toBe(
+        detail ? `IODA returned HTTP 400. ${detail}` : 'IODA returned HTTP 400.',
+      );
+      expect(error.data).toMatchObject({ reason: 'upstream_bad_request', status: 400 });
+      expect(fetcher).toHaveBeenCalledOnce();
+    },
+  );
   it.each([
     [200, 'upstream_bad_request', 'IODA rejected the request in its response envelope.'],
     [422, 'upstream_unprocessable', 'IODA returned HTTP 422.'],
@@ -1118,6 +1158,52 @@ describe('status publication allowance', () => {
 });
 
 describe('upstream timeout recovery', () => {
+  it('clips a late typed retry to the collection deadline, leaving one second for assembly', async () => {
+    const cancel = vi.fn();
+    const first = Promise.withResolvers<Response>();
+    const fetcher = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel })));
+    const pending = service(fetcher).searchEntities(input, createMockContext(), budget());
+    const assertion = expect(pending).rejects.toMatchObject({
+      data: { reason: 'upstream_timeout' },
+    });
+    await vi.advanceTimersByTimeAsync(18_000);
+    first.resolve(new Response(null, { status: 504 }));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(23_999);
+    expect(cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cancel).toHaveBeenCalledOnce();
+    await assertion;
+  });
+  const routes: StatusRoute[] = ['events', 'alerts', 'bgp', 'ping-slash24', 'merit-nt'];
+  it.each(routes)('limits the %s status body to ten seconds from dispatch', async (route) => {
+    const cancel = vi.fn();
+    const fetcher = statusFetch({
+      events: empty,
+      alerts: empty,
+      bgp: noSeries,
+      'ping-slash24': noSeries,
+      'merit-nt': noSeries,
+      [route]: () => new Response(new ReadableStream({ cancel })),
+    });
+    const pending = service(fetcher).getStatusEvidence(
+      statusRequest,
+      createMockContext(),
+      budget(),
+    );
+    const index = routes.indexOf(route);
+    await vi.advanceTimersByTimeAsync(index * 2000 + 9999);
+    expect(cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cancel).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect((await pending).components[index]?.failure?.reason).toBe('upstream_timeout');
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
   const findOutagesTimeout =
     'Call ioda_find_outages with a narrower window, a smaller extendWindowSeconds, or an entityType filter, or retry later after upstream collection timed out.';
   it.each([

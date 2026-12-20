@@ -22,24 +22,22 @@ import {
   emptyPageNotice,
   enrichment,
   enrichmentTrailer,
-  entityFilter,
   filterInputs,
   finish,
-  ignoredMethods,
   ignoreMethodsInput,
   invocationClock,
+  missingCodesNotice,
+  outageSelection,
+  outageWindowRule,
   pageInputs,
   placeholderRegionNotice,
   relatedMembershipNotice,
-  relatedScope,
   renderOutput,
   SERVED_CAPS,
   scopeInputs,
-  sourceFilter,
   unknownCodeNotice,
   unknownExclusionNotice,
   unknownScopeNotice,
-  validateWindow,
   windowInputs,
 } from '../ioda-common.js';
 
@@ -59,8 +57,7 @@ const Output = z.object({
   provenance: ProvenanceSchema.describe('Endpoint and original source attribution.'),
 });
 export const findOutages = tool('ioda_find_outages', {
-  description:
-    'Find IODA outage events overlapping an explicit Unix-second window of at most 31 days. Omit entity filters for global scope, which searches one day outside the window by default instead of 14; global searches over multi-day windows can time out, so narrow the window or add entityType. A code requires its entityType. relatedToType and relatedToCode limit results to entityType entities within one country, region, ASN, or geoasn. Events default to oldest start first. Use source with score_desc because scores from different sources use different scales. Starts at until are included; adjacent windows can duplicate boundary detections. Starts may precede from; ends can be clipped at until and do not establish recovery. ignoreMethods excludes source.method, source.*, or *.method upstream before scoring. includeAlerts adds nested transitions and can increase size. Pages are zero-based; keep filters, order, and limit fixed.',
+  description: `Find IODA outage events overlapping an explicit Unix-second window of at most ${outageWindowRule}. Omit entity filters for global scope, which searches one day outside the window by default instead of 14; global searches over multi-day windows can time out, so narrow the window or add entityType. Pass entityType with one entityCode or a list in entityCodes. relatedToType and relatedToCode limit results to entityType entities within one country, region, ASN, or geoasn. Events default to oldest start first. Use source with score_desc because scores from different sources use different scales. Starts at until are included; adjacent windows can duplicate boundary detections. Starts may precede from; ends can be clipped at until and do not establish recovery. ignoreMethods excludes source.method, source.*, or *.method upstream before scoring. includeAlerts adds nested transitions and can increase size. Pages are zero-based; keep filters, order, and limit fixed.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     ...filterInputs,
@@ -103,7 +100,7 @@ export const findOutages = tool('ioda_find_outages', {
       reason: 'invalid_entity',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'entityCode is incompatible with entityType, zero or out of range, or supplied without entityType.',
+      when: 'A code is incompatible with entityType or out of range (region 0 is valid), a selection lacks entityType, both code filters are present, or entityCodes is empty or exceeds 500 distinct codes.',
       recovery:
         'Call ioda_search_entities with entityType and query to resolve a country, region, ASN, or geoasn, then call ioda_find_outages with the selected entityType and a returned code as entityCode.',
     },
@@ -111,17 +108,16 @@ export const findOutages = tool('ioda_find_outages', {
       reason: 'invalid_scope',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, or a scope lacks entityType or comes with entityCode.',
+      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, or a scope lacks entityType or comes with entityCode or entityCodes.',
       recovery:
-        'Call ioda_find_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+        'Call ioda_find_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
     },
     {
       reason: 'invalid_window',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'Reversed, future, millisecond, or over-31-day window.',
-      recovery:
-        'Call ioda_find_outages with integer Unix seconds from < until <= now and a window no longer than 31 days; split longer investigations into adjacent windows; shared boundaries can duplicate detections.',
+      when: `Reversed, future, millisecond, or longer than ${outageWindowRule}.`,
+      recovery: `Call ioda_find_outages with integer Unix seconds from < until <= now and a window no longer than ${outageWindowRule}. Split longer investigations into adjacent windows. Shared boundaries can duplicate detections.`,
     },
     {
       reason: 'upstream_bad_request',
@@ -184,28 +180,20 @@ export const findOutages = tool('ioda_find_outages', {
   ],
   async handler(input, ctx) {
     const { now, deadline } = invocationClock();
-    validateWindow(input, now);
-    const source = sourceFilter(input.source);
-    const ignoreMethods = ignoredMethods(input.ignoreMethods, source);
+    const selection = outageSelection(input, now);
     const limit = clampLimit(input.limit, input.page, ctx, 'ioda_find_outages');
-    const filter = entityFilter(input);
-    const scope = relatedScope(input);
-    const globalDefault = input.extendWindowSeconds === undefined && !filter.entityType;
+    const scope = selection.relatedToType;
+    const globalDefault = input.extendWindowSeconds === undefined && !selection.entityType;
     const extend = clampExtendWindow(
       input.extendWindowSeconds ??
-        (filter.entityType ? EXTEND_DEFAULTS.typed : EXTEND_DEFAULTS.global),
+        (selection.entityType ? EXTEND_DEFAULTS.typed : EXTEND_DEFAULTS.global),
       'ioda_find_outages',
-      input,
+      selection,
       now,
       ctx,
     );
     const request = {
-      ...filter,
-      ...scope,
-      from: input.from,
-      until: input.until,
-      ...(ignoreMethods && { ignoreMethods }),
-      ...(source && { source }),
+      ...selection,
       includeAlerts: input.includeAlerts,
       order: input.order,
       extendWindowSeconds: extend.value,
@@ -224,15 +212,16 @@ export const findOutages = tool('ioda_find_outages', {
         {
           ...request,
           scope: scope ? 'related' : request.entityType ? 'entity' : 'global',
-          source: source ?? 'all',
+          source: request.source ?? 'all',
           format: 'ioda',
           overall: false,
         },
         [
           limit.notice,
           extend.notice,
-          unknownExclusionNotice(ignoreMethods),
+          unknownExclusionNotice(request.ignoreMethods),
           relatedMembershipNotice('ioda_find_outages', request),
+          missingCodesNotice(request.entityCodes, result.pagination, result.events),
           globalDefault && globalDefaultNotice,
           placeholderRegionNotice(result.events.map((event) => event.entity)),
           empty && input.page > 0 && emptyPageNotice('ioda_find_outages'),

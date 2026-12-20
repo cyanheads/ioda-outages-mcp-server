@@ -2,9 +2,9 @@
 
 **Server:** ioda-outages-mcp-server
 **Version:** 0.3.3
-**Framework:** [@cyanheads/mcp-ts-core](https://www.npmjs.com/package/@cyanheads/mcp-ts-core) `^0.13.26`
+**Framework:** [@cyanheads/mcp-ts-core](https://www.npmjs.com/package/@cyanheads/mcp-ts-core) `^0.13.27`
 **Engines:** Bun ≥1.4.4, Node ≥24.0.0
-**MCP SDK:** `@modelcontextprotocol/server` ^2.4.0
+**MCP SDK:** `@modelcontextprotocol/server` ^2.5.0
 **Zod:** ^4.6.7
 
 > **Read the framework docs first:** `node_modules/@cyanheads/mcp-ts-core/CLAUDE.md` contains the full API reference — builders, Context, error codes, exports, patterns. This file covers server-specific conventions only.
@@ -30,8 +30,8 @@ The six tool definitions in `src/mcp-server/tools/definitions/` are the source f
 - Use `getIodaService()` from `@/services/ioda/index.js`. The service is initialized by `setup` and disposed by `teardown` in `src/index.ts`.
 - Capture one invocation clock and deadline. Use the shared `finish()` path in `ioda-common.ts` for schema validation, enrichment, and cancellation. It never shortens or rejects a page for size.
 - Keep `renderOutput` and `enrichmentTrailer` lossless. Both `content[]` and `structuredContent` must preserve every field, value, link, and line break.
-- Historical windows use Unix seconds UTC, at most 31 days. Pages start at 0; continue with unchanged filters and limit.
-- Entity types are `country`, `region`, `asn`, and `geoasn`. An optional `relatedToType` and `relatedToCode` scope lists `entityType` entities within one entity (`relatedScope()` in `ioda-common.ts`): both or neither, `entityType` required, no `entityCode`.
+- Use Unix seconds UTC. Signals allow 31 days. Outage windows allow 28 days, or 31 days with 1–20 explicit codes. Continue from page 0 with unchanged filters and limit.
+- Entity types are `country`, `region`, `asn`, and `geoasn`. An optional `relatedToType` and `relatedToCode` scope lists `entityType` entities within one entity (`relatedScope()` in `ioda-common.ts`): both or neither, `entityType` required, neither `entityCode` nor `entityCodes`. Region `0` is valid only as a direct code. Rankings, events and alerts accept up to 500 distinct normalized `entityCodes` for one type in one upstream request per page.
 - Numeric sources are `bgp`, `ping-slash24`, and `merit-nt`; `ioda_get_signals` also accepts `gtr` (countries only) and event/alert filters accept it too, while `ioda_get_status` keeps the three core sources. Do not substitute `ucsd-nt`.
 - Detections and measurement coverage are independent. Preserve nulls, stale/coarse observations, clipped boundaries, partial failures, original source scores, and attribution. Never infer healthy connectivity or a shutdown cause.
 - IODA is keyless with a fixed origin. The server's one setting, `IODA_CLAMP_LIMITS`, is parsed by `src/config/server-config.ts` in `setup()`; input schemas read it at parse and emit time through `activeServerConfig()`. Framework environment settings remain available.
@@ -165,7 +165,7 @@ When you complete a skill's checklist, check the boxes and add a completion time
 | `bun run build` | Compile TypeScript |
 | `bun run rebuild` | Clean + build |
 | `bun run clean` | Remove build artifacts |
-| `bun run devcheck` | Lint + format + typecheck + security + changelog sync |
+| `bun run devcheck` | Lint + format + typecheck source and tests (`tsconfig.json`) and scripts (`tsconfig.scripts.json`) + security + changelog sync |
 | `bun run audit:fix` | `bun audit fix` — upgrade vulnerable packages to the lowest safe version within existing ranges (`--dry-run` previews, `--latest` rewrites ranges). First response when `devcheck` flags a transitive advisory; then `bun update <name>`, then `bun dedupe` |
 | `bun run audit:refresh` | Delete `bun.lock` and reinstall. Last resort after `audit:fix`, `bun update <name>`, and `bun dedupe` — re-resolves every ranged dep (the framework pin included) and rewrites the lockfile as `lockfileVersion: 2` |
 | `bun run lint:mcp` | Run the MCP definition linter standalone (rule catalog: `api-linter` skill) |

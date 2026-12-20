@@ -21,6 +21,8 @@ import type {
 /** Shared absolute invocation deadline in epoch milliseconds. */
 export interface RequestBudget {
   deadline: number;
+  /** Status collects five exchanges serially under the same deadline. */
+  statusComponent?: true;
 }
 /** Zero-based upstream page request. */
 export interface PageRequest {
@@ -30,6 +32,7 @@ export interface PageRequest {
 /** Optional upstream entity scope. */
 export interface EntityFilter {
   entityCode?: string;
+  entityCodes?: string[];
   entityType?: EntityType;
 }
 /** Entities related to one other entity, sent upstream as relatedTo=<type>/<code>. */
@@ -60,8 +63,7 @@ export interface AlertRequest extends PageRequest, EntityFilter, ScopeFilter, Ti
   source?: Source;
 }
 /** Canonical summary request; IODA ranks one entity type at a time. */
-export interface SummaryRequest extends PageRequest, ScopeFilter, TimeWindow {
-  entityCode?: string;
+export interface SummaryRequest extends PageRequest, EntityFilter, ScopeFilter, TimeWindow {
   entityType: EntityType;
   extendWindowSeconds: number;
   ignoreMethods?: string[];

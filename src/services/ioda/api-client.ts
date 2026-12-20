@@ -40,13 +40,7 @@ const EnvelopeSchema = z.object({
     .optional(),
   copyright: z.json().optional(),
 });
-/**
- * IODA's HTTP 400 envelope for a country, region, or geoasn code with no metadata entity
- * (it synthesizes metadata for any ASN). Keyed on the prefix; the trailing count is incidental.
- */
-const MissingEntitySchema = z.object({
-  error: z.string().startsWith('cannot find corresponding metadata entity'),
-});
+const BadRequestSchema = z.object({ error: z.string().trim().min(1) });
 
 /** Owns one shared queue and the full exchange/parse retry boundary. */
 export class IodaApiClient {
@@ -89,13 +83,17 @@ export class IodaApiClient {
         tool,
       );
     const url = new URL(`${ORIGIN}${path}`);
+    // Signals carry their entity type in the path instead of the query.
+    const typed = query.entityType !== undefined || tool === 'ioda_get_signals';
+    const exchangeMs = typed && !budget.statusComponent ? 30_000 : 10_000;
     for (const [key, value] of Object.entries(query))
       if (value !== undefined) url.searchParams.set(key, String(value));
     try {
       return await withRetry(
         ({ signal: retrySignal }) =>
           this.pacer.run(
-            () => this.attempt(url, path, schema, tool, retrySignal, collectionDeadline),
+            () =>
+              this.attempt(url, path, schema, tool, retrySignal, collectionDeadline, exchangeMs),
             { signal: retrySignal },
           ),
         {
@@ -146,6 +144,7 @@ export class IodaApiClient {
     tool: IodaTool,
     signal: AbortSignal,
     deadline: number,
+    exchangeMs: number,
   ): Promise<{ data: T; provenance: Provenance }> {
     if (signal.aborted || this.now() >= deadline) {
       throw iodaError(
@@ -158,7 +157,7 @@ export class IodaApiClient {
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),
-      Math.max(0, Math.min(10_000, deadline - this.now())),
+      Math.max(0, Math.min(exchangeMs, deadline - this.now())),
     );
     const combined = AbortSignal.any([signal, controller.signal]);
     let onAbort: (() => void) | undefined;
@@ -212,20 +211,13 @@ export class IodaApiClient {
     }
     if (!response.ok) {
       const status = response.status;
-      if (status === 400 && (await namesMissingEntity(response, signal, tool)))
-        throw iodaError(
-          JsonRpcErrorCode.NotFound,
-          'entity_not_found',
-          'IODA has no metadata entity for this entityType and entityCode.',
-          tool,
-          { status },
-        );
-      void response.body?.cancel().catch(() => {});
+      const detail = status === 400 ? await badRequestDetail(response, signal, tool) : undefined;
+      if (status !== 400) void response.body?.cancel().catch(() => {});
       const retryAfter = response.headers.get('retry-after');
       throw iodaError(
         httpStatusToErrorCode(status) ?? JsonRpcErrorCode.ServiceUnavailable,
         HTTP_REASONS[status] ?? 'upstream_unavailable',
-        `IODA returned HTTP ${status}.`,
+        detail ? `IODA returned HTTP 400. ${detail}` : `IODA returned HTTP ${status}.`,
         tool,
         { status, ...(retryAfter !== null && { retryAfter }) },
       );
@@ -298,21 +290,37 @@ export class IodaApiClient {
   }
 }
 
-/**
- * Whether a 400 body is the missing-entity envelope. An unreadable, oversized or non-JSON body
- * is not. Cancellation and the exchange deadline settle `attempt`'s race before this returns.
- */
-async function namesMissingEntity(
+/** Only the provider's reason is public. Keep the status alone on unreadable or sensitive replies. */
+async function badRequestDetail(
   response: Response,
   signal: AbortSignal,
   tool: IodaTool,
-): Promise<boolean> {
+): Promise<string | undefined> {
+  let body: unknown;
   try {
     const text = await readBoundedBody(response, signal, tool);
-    return MissingEntitySchema.safeParse(JSON.parse(text)).success;
-  } catch {
-    return false;
+    body = JSON.parse(text);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return;
   }
+  const detail = BadRequestSchema.safeParse(body).data?.error;
+  if (detail?.startsWith('cannot find corresponding metadata entity'))
+    throw iodaError(
+      JsonRpcErrorCode.NotFound,
+      'entity_not_found',
+      'IODA has no metadata entity for this entityType and entityCode.',
+      tool,
+      { status: response.status },
+    );
+  if (
+    !detail ||
+    /@|authorization|bearer\s|basic\s|password|cookie|secret|token|(?:api|access)[-_ ]?key|\bkey\s*=|[?&][^?&=\s]+=/i.test(
+      detail,
+    )
+  )
+    return;
+  return detail;
 }
 async function readBoundedBody(
   response: Response,

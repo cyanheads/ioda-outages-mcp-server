@@ -20,8 +20,14 @@ import {
   SignalSourceSchema,
   type Source,
   SourceSchema,
+  type TimeWindow,
 } from '@/services/ioda/index.js';
-import type { AlertRequest, EventRequest, SummaryRequest } from '@/services/ioda/types.js';
+import type {
+  AlertRequest,
+  EntityFilter,
+  EventRequest,
+  SummaryRequest,
+} from '@/services/ioda/types.js';
 
 /**
  * The largest value one call serves. A larger read is served at the cap and disclosed in the
@@ -148,6 +154,12 @@ export const entityInputs = {
 };
 /** Optional filters explicitly allow global scope. */
 export const filterInputs = {
+  entityCodes: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Select a nonempty list for one entityType instead of entityCode or a related scope. Codes normalize like entityCode. Duplicates collapse in applied.entityCodes. Use up to 500 distinct codes per call, or 20 for windows longer than 28 days. Keep the same selection across pages.',
+    ),
   entityType: z
     .string()
     .regex(inputPattern(inputGrammars.type, true), typeMessage)
@@ -194,14 +206,14 @@ export const scopeInputs = {
     .regex(inputPattern(inputGrammars.type, true), typeMessage)
     .optional()
     .describe(
-      'Scope type: country, region, asn, or geoasn. With relatedToCode, returns entityType entities related to that entity, such as the regions or networks of one country. Requires entityType and excludes entityCode; blank is omitted. Outage membership coverage is unverified independently of row pagination; page ioda_search_entities and query selected codes individually.',
+      'Scope type: country, region, asn, or geoasn. With relatedToCode, returns entityType entities related to that entity, such as the regions or networks of one country. Requires entityType and excludes direct codes. Blank is omitted. Row pagination cannot confirm outage membership. Page ioda_search_entities, then pass selected codes together in entityCodes to the outage tool. Use up to 500 distinct codes per call, or 20 for windows longer than 28 days.',
     ),
   relatedToCode: z
     .string()
     .regex(inputPattern(inputGrammars.code, true), codeMessage)
     .optional()
     .describe(
-      'Scope entity code, normalized like entityCode for relatedToType (IR, 1829, AS42337, 60627-IR); resolve names with ioda_search_entities. Provide with relatedToType.',
+      'Scope entity code, normalized like entityCode for relatedToType (IR, 1829, AS42337, 60627-IR). Resolve names with ioda_search_entities. Provide with relatedToType. IODA ignores region 0 as a scope, so use it only as a direct code.',
     ),
 };
 /**
@@ -229,6 +241,8 @@ export const pageInputs = (tool: PagedTool) => ({
 function archiveDay(series: keyof typeof ARCHIVE_STARTS): string {
   return new Date(ARCHIVE_STARTS[series] * 1000).toISOString().slice(0, 10);
 }
+/** Only specific selections qualify for IODA's longer outage window. */
+export const outageWindowRule = '28 days, or 31 days with entityCode or 1–20 distinct entityCodes';
 /** Historical windows are always explicit. */
 export const windowInputs = {
   from: z
@@ -236,14 +250,14 @@ export const windowInputs = {
     .int()
     .positive()
     .describe(
-      `Inclusive Unix seconds UTC; no milliseconds; window at most 31 days. IODA's API holds no outage detections before ${archiveDay('detections')} UTC.`,
+      `Inclusive Unix seconds UTC; no milliseconds; window at most ${outageWindowRule}. IODA's API holds no outage detections before ${archiveDay('detections')} UTC.`,
     ),
   until: z
     .number()
     .int()
     .positive()
     .describe(
-      'Inclusive Unix seconds UTC for transition/event-start selection, after from and no later than now; adjacent windows can duplicate boundary detections.',
+      `Inclusive Unix seconds UTC for transition/event-start selection, after from and no later than now. Window at most ${outageWindowRule}. Adjacent windows can duplicate boundary detections.`,
     ),
 };
 /** Requested signal bounds differ from the aligned returned bucket interval. */
@@ -313,7 +327,7 @@ export function entityType(value: string): EntityType {
 }
 /** An ASN, optionally AS-prefixed, a hyphen, then region digits or two country letters. */
 const GEOASN_CODE = /^(?:as\s*)?(\d+)-(\d+|[a-z]{2})$/i;
-/** Decimal digits without leading zeros; zero and ASNs past 32 bits name no entity. */
+/** ASNs and region parts of geoasns must be positive. */
 function positive(digits: string, asn: boolean): string | undefined {
   const canonical = digits.replace(/^0+/, '');
   if (!canonical || (asn && (canonical.length > 10 || Number(canonical) > 4294967295))) return;
@@ -321,7 +335,7 @@ function positive(digits: string, asn: boolean): string | undefined {
 }
 /** The code IODA matches exactly for a type, or the rule the code breaks; callers choose the reason. */
 function canonicalCode(type: EntityType, raw: string): { code: string } | { problem: string } {
-  const outOfRange = { problem: 'ASN must be 1–4294967295; region codes must be positive.' };
+  const outOfRange = { problem: 'ASN must be 1–4294967295; a geoasn region must be positive.' };
   if (type === 'country')
     return /^[a-z]{2}$/i.test(raw)
       ? { code: raw.toUpperCase() }
@@ -342,18 +356,51 @@ function canonicalCode(type: EntityType, raw: string): { code: string } | { prob
     return asnCode && areaCode ? { code: `${asnCode}-${areaCode}` } : outOfRange;
   }
   const digits = type === 'asn' ? raw.replace(/^as\s*/i, '') : raw;
-  if (!/^\d+$/.test(digits))
-    return { problem: 'Region and ASN codes require positive decimal digits.' };
-  const code = positive(digits, type === 'asn');
+  if (!/^\d+$/.test(digits)) return { problem: 'Region and ASN codes require decimal digits.' };
+  if (type === 'region') return { code: digits.replace(/^0+/, '') || '0' };
+  const code = positive(digits, true);
   return code ? { code } : outOfRange;
 }
-/** Canonical entity pair; optional scopes may provide a type without a code. */
-export function entityFilter(input: {
-  entityType?: string | undefined;
+interface EntityInput {
   entityCode?: string | undefined;
-}): Partial<EntityReference> {
+  entityCodes?: string[] | undefined;
+  entityType?: string | undefined;
+}
+interface ScopedInput extends EntityInput {
+  relatedToCode?: string | undefined;
+  relatedToType?: string | undefined;
+}
+/** Canonical selection. Never turn an empty or partially valid list into a broader query. */
+export function entityFilter(input: EntityInput): EntityFilter {
   const rawType = optionalText(input.entityType);
   const rawCode = optionalText(input.entityCode);
+  if (input.entityCodes) {
+    if (!rawType || rawCode)
+      throw invalidEntity(
+        'entityCodes requires one entityType and cannot be combined with entityCode.',
+      );
+    const type = entityType(rawType);
+    const codes = new Set<string>();
+    for (const [index, member] of input.entityCodes.entries()) {
+      const canonical = canonicalCode(type, member.trim());
+      if ('problem' in canonical) {
+        const label = /^[a-z0-9-]+$/i.test(member) ? ` (${JSON.stringify(member)})` : '';
+        throw invalidEntity(
+          `Member ${index + 1} of entityCodes${label} does not fit ${type}. ${canonical.problem}`,
+        );
+      }
+      codes.add(canonical.code);
+      if (codes.size > 500)
+        throw invalidEntity(
+          'Select at most 500 distinct entityCodes. IODA cannot rank separate requests as one set.',
+        );
+    }
+    if (!codes.size)
+      throw invalidEntity(
+        'Provide at least one code in entityCodes, or omit the list to query the whole type.',
+      );
+    return { entityType: type, entityCodes: [...codes] };
+  }
   if (!rawType) {
     if (rawCode) throw invalidEntity('entityCode requires entityType.');
     return {};
@@ -374,15 +421,14 @@ function invalidScope(message: string) {
  * entityCode, which IODA refuses or silently intersects with the scope. Violations throw
  * invalid_scope before any request.
  */
-export function relatedScope(input: {
-  entityType?: string | undefined;
-  entityCode?: string | undefined;
-  relatedToType?: string | undefined;
-  relatedToCode?: string | undefined;
-}): RelatedScope | undefined {
+export function relatedScope(input: ScopedInput): RelatedScope | undefined {
   const rawType = optionalText(input.relatedToType);
   const rawCode = optionalText(input.relatedToCode);
   if (!rawType && !rawCode) return;
+  if (input.entityCodes)
+    throw invalidScope(
+      'Remove relatedToType and relatedToCode to use entityCodes, or omit entityCodes to use the scope.',
+    );
   if (!rawType || !rawCode)
     throw invalidScope(
       'relatedToType and relatedToCode go together; provide both, or omit both for no scope.',
@@ -392,6 +438,10 @@ export function relatedScope(input: {
   const canonical = canonicalCode(type, rawCode);
   if ('problem' in canonical)
     throw invalidScope(`relatedToCode does not fit relatedToType ${type}: ${canonical.problem}`);
+  if (type === 'region' && canonical.code === '0')
+    throw invalidScope(
+      'IODA ignores a region 0 scope. Use region 0 as a direct entityCode or choose another region for relatedToCode.',
+    );
   if (!optionalText(input.entityType))
     throw invalidScope(
       'A relatedTo scope requires entityType, the type of entity to list within it; without it IODA matches codes across entity types.',
@@ -410,7 +460,7 @@ export function requiredEntity(input: { entityType: string; entityCode: string }
   return { entityType: parsed.entityType, entityCode: parsed.entityCode };
 }
 /** Normalize event/alert source names admitted by the transport grammar without substitution. */
-export function sourceFilter(value: string | undefined): Source | undefined {
+function sourceFilter(value: string | undefined): Source | undefined {
   const text = optionalText(value)?.toLowerCase();
   if (!text) return undefined;
   return SourceSchema.parse(text);
@@ -451,10 +501,16 @@ export function unknownExclusionNotice(methods: string[] | undefined): string | 
 /** Millisecond timestamps have exceeded this since 1973; Unix seconds reach it in year 5138. */
 const MILLISECOND_BOUND = 100_000_000_000;
 const MAX_WINDOW_SECONDS = 31 * 86400;
+function outageLimitSeconds(filter: EntityFilter): number {
+  return filter.entityCode || (filter.entityCodes && filter.entityCodes.length <= 20)
+    ? MAX_WINDOW_SECONDS
+    : 28 * 86400;
+}
 /** The first broken window rule, in a fixed order, with the offending values. */
 function windowViolation(
-  { from, until }: { from: number; until: number },
+  { from, until }: TimeWindow,
   nowSeconds: number,
+  kind: 'signals' | 'outages',
 ): string | undefined {
   const milliseconds = Object.entries({ from, until }).filter(
     ([, value]) => value >= MILLISECOND_BOUND,
@@ -464,13 +520,47 @@ function windowViolation(
   if (from >= until) return `from ${from} is not before until ${until}.`;
   if (until > nowSeconds) return `until ${until} is after now (${nowSeconds}).`;
   if (until - from > MAX_WINDOW_SECONDS)
-    return `The window spans ${until - from} seconds, over the 31-day limit of ${MAX_WINDOW_SECONDS}.`;
+    return kind === 'outages'
+      ? outageWindowMessage(until - from)
+      : `The window spans ${until - from} seconds, over the 31-day limit of ${MAX_WINDOW_SECONDS}.`;
   return;
 }
+function outageWindowMessage(seconds: number): string {
+  return `The window spans ${seconds} seconds. IODA accepts at most ${outageWindowRule}.`;
+}
 /** Reject an invalid historical interval; the declared invalid_window contract supplies recovery. */
-export function validateWindow(input: { from: number; until: number }, now: number): void {
-  const violation = windowViolation(input, Math.floor(now / 1000));
+export function validateWindow(
+  input: TimeWindow,
+  now: number,
+  kind: 'signals' | 'outages' = 'signals',
+): void {
+  const violation = windowViolation(input, Math.floor(now / 1000), kind);
   if (violation) throw validationError(violation, { reason: 'invalid_window' });
+}
+/** Preserve window and method error precedence. The tighter outage limit depends on distinct codes. */
+export function outageSelection(
+  input: TimeWindow &
+    ScopedInput & {
+      source?: string | undefined;
+      ignoreMethods?: string[] | undefined;
+    },
+  now: number,
+) {
+  validateWindow(input, now, 'outages');
+  const source = sourceFilter(input.source);
+  const ignoreMethods = ignoredMethods(input.ignoreMethods, source);
+  const filter = entityFilter(input);
+  const span = input.until - input.from;
+  if (span > outageLimitSeconds(filter))
+    throw validationError(outageWindowMessage(span), { reason: 'invalid_window' });
+  return {
+    ...filter,
+    ...relatedScope(input),
+    from: input.from,
+    until: input.until,
+    ...(ignoreMethods && { ignoreMethods }),
+    ...(source && { source }),
+  };
 }
 /** A served value and, when the request exceeded its cap, the notice disclosing it. */
 interface Served {
@@ -553,13 +643,13 @@ export function clampLookbackHours(requested: number, asOf: number, ctx: Context
  * them as found; events and summaries keep only events overlapping the window, so there the
  * extension bounds how early an overlapping event's start is found. Each over-cap tail states
  * that loss for its tool with concrete windows that validate: `from` moves back by the uncovered
- * extension (at most 31 days less a second) and `until` moves back only as far as the 31-day
+ * extension (at most the applicable span less a second) and `until` moves back only as far as the
  * limit needs, so the window still covers `from`. Applied whether supplied or defaulted.
  */
 export function clampExtendWindow(
   requested: number,
   tool: 'ioda_find_outages' | 'ioda_get_alerts' | 'ioda_summarize_outages',
-  window: { from: number; until: number },
+  window: TimeWindow & EntityFilter,
   now: number,
   ctx: Context,
 ): Served {
@@ -570,9 +660,12 @@ export function clampExtendWindow(
     ctx,
     tool,
     (cap) => {
-      const shift = Math.min(requested - cap, MAX_WINDOW_SECONDS - 1);
-      const from = window.from - shift;
-      const earlier = `from ${from}, until ${Math.min(window.until, from + MAX_WINDOW_SECONDS)}`;
+      // A ranking retry drills down to one entity even for an unfiltered ranking.
+      const span =
+        tool === 'ioda_summarize_outages' ? MAX_WINDOW_SECONDS : outageLimitSeconds(window);
+      const shift = Math.min(requested - cap, span - 1);
+      const from = Math.max(1, window.from - shift);
+      const earlier = `from ${from}, until ${Math.min(window.until, from + span)}`;
       const keep = `then keep only the events whose until is at or after ${window.from}.`;
       if (tool === 'ioda_find_outages')
         return `An event overlapping the window that began more than ${cap} seconds before from can be missing or reported with a later start. To search earlier starts, call ioda_find_outages at page 0 with ${earlier}, extendWindowSeconds ${cap}, and the other filters unchanged, ${keep}`;
@@ -584,7 +677,7 @@ export function clampExtendWindow(
       if (window.until + cap >= nowSeconds)
         return `Transitions more than ${cap} seconds before from are not returned. To reach them, ${alerts}.`;
       const until = Math.min(nowSeconds, window.until + shift);
-      return `Transitions more than ${cap} seconds before from or after until are not returned. To reach the earlier ones, ${alerts}; for the later ones, use from ${Math.max(window.from, until - MAX_WINDOW_SECONDS)} and until ${until} instead.`;
+      return `Transitions more than ${cap} seconds before from or after until are not returned. To reach the earlier ones, ${alerts}; for the later ones, use from ${Math.max(window.from, until - span)} and until ${until} instead.`;
     },
   );
 }
@@ -728,8 +821,27 @@ export function relatedMembershipNotice(
   const { entityType, relatedToType, relatedToCode, page: _page, limit, ...filters } = request;
   if (!relatedToType) return;
   const search = { entityType, relatedToType, relatedToCode, page: 0, limit };
-  const individual = { entityType, entityCode: '<returned code>', ...filters, page: 0, limit };
-  return `Membership coverage is unverified: IODA evaluates a bounded related set, so members can be omitted even when pagination.more is no. Row pagination does not establish complete scope coverage. Page ioda_search_entities with ${JSON.stringify(search)}, keeping the same scope and limit while increasing page; then remove relatedToType and relatedToCode and call ${tool} for each selected code with ${JSON.stringify(individual)}, keeping all filters and limit fixed across its pages.`;
+  const selection = {
+    entityType,
+    entityCodes: ['<returned code>', '<another code>'],
+    ...filters,
+    page: 0,
+    limit,
+  };
+  return `Membership coverage is unverified: IODA evaluates a bounded related set, so members can be omitted even when pagination.more is no. Row pagination does not establish complete scope coverage. Page ioda_search_entities with ${JSON.stringify(search)}, keeping the same scope and limit while increasing page. Use up to 500 distinct codes per call, or 20 for windows longer than 28 days. Then remove relatedToType and relatedToCode and call ${tool} with ${JSON.stringify(selection)}, keeping all filters and limit fixed across its pages.`;
+}
+/** Only a complete, single-page result establishes which requested codes have no rows. */
+export function missingCodesNotice(
+  codes: string[] | undefined,
+  pagination: Pagination,
+  rows: readonly { entity: Entity }[],
+): string | undefined {
+  if (!codes || pagination.page !== 0 || pagination.more !== 'no') return;
+  const returned = new Set(rows.map((row) => row.entity.code));
+  const missing = codes.filter((code) => !returned.has(code));
+  if (missing.length)
+    return `No rows for ${missing.join(', ')}. IODA can omit unknown codes. Absence establishes neither coverage nor an all-clear.`;
+  return;
 }
 /**
  * The single notice path for every tool. Parts join in the order given — served-cap and

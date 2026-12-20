@@ -21,29 +21,27 @@ import {
   emptyPageNotice,
   enrichment,
   enrichmentTrailer,
-  entityFilter,
   filterInputs,
   finish,
-  ignoredMethods,
   ignoreMethodsInput,
   invocationClock,
+  missingCodesNotice,
+  outageSelection,
+  outageWindowRule,
   pageInputs,
   placeholderRegionNotice,
   relatedMembershipNotice,
-  relatedScope,
   renderOutput,
   scopeInputs,
-  sourceFilter,
   unknownCodeNotice,
   unknownExclusionNotice,
   unknownScopeNotice,
-  validateWindow,
   windowInputs,
 } from '../ioda-common.js';
 
 /** IODA cannot continue a scoped alert request past page 0. */
 const scopedRoute =
-  'Call ioda_get_alerts with page 0 and a narrower window, or list the scope entities with ioda_search_entities (same entityType and scope) and call ioda_get_alerts per entityCode.';
+  'Call ioda_get_alerts with page 0 and a narrower window, or page ioda_search_entities with the same entityType and scope. Remove both relatedTo fields and pass the selected codes together in entityCodes to ioda_get_alerts at page 0. Use up to 500 distinct codes per call, or 20 for windows longer than 28 days.';
 const Output = z.object({
   alerts: z
     .array(AlertSchema)
@@ -52,8 +50,7 @@ const Output = z.object({
   provenance: ProvenanceSchema.describe('Endpoint and original source attribution.'),
 });
 export const getAlerts = tool('ioda_get_alerts', {
-  description:
-    "Retrieve IODA detection and recovery transitions in an explicit Unix-second window of at most 31 days. Omit entity filters for global scope; a code requires entityType. relatedToType and relatedToCode limit results to entityType entities within one country, region, ASN, or geoasn, served at page 0 only. Each transition retains its source, level, condition, value and baseline; levels and baselines are not a source-independent severity scale. A recovery's historyValue can be a baseline IODA re-based during a long event; compare its value with the detection's historyValue and condition. Transitions include both requested bounds, widened by extendWindowSeconds; adjacent windows can duplicate boundary detections. ignoreMethods excludes source.method, source.*, or *.method upstream. Missing transitions do not establish health. Pages are zero-based; keep filters and limit fixed.",
+  description: `Retrieve IODA detection and recovery transitions in an explicit Unix-second window of at most ${outageWindowRule}. Omit entity filters for global scope; pass entityType with one entityCode or a list in entityCodes. relatedToType and relatedToCode limit results to entityType entities within one country, region, ASN, or geoasn, served at page 0 only. Each transition retains its source, level, condition, value and baseline; levels and baselines are not a source-independent severity scale. A recovery's historyValue can be a baseline IODA re-based during a long event; compare its value with the detection's historyValue and condition. Transitions include both requested bounds, widened by extendWindowSeconds; adjacent windows can duplicate boundary detections. ignoreMethods excludes source.method, source.*, or *.method upstream. Missing transitions do not establish health. Pages are zero-based; keep filters and limit fixed.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     ...filterInputs,
@@ -87,24 +84,23 @@ export const getAlerts = tool('ioda_get_alerts', {
       reason: 'invalid_entity',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'entityCode is incompatible with entityType, zero or out of range, or supplied without entityType.',
+      when: 'A code is incompatible with entityType or out of range (region 0 is valid), a selection lacks entityType, both code filters are present, or entityCodes is empty or exceeds 500 distinct codes.',
       recovery:
         'Call ioda_search_entities with entityType and query to resolve a country, region, ASN, or geoasn, then call ioda_get_alerts with the selected entityType and a returned code as entityCode.',
     },
     {
       reason: 'invalid_scope',
       code: JsonRpcErrorCode.ValidationError,
-      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, a scope lacks entityType or comes with entityCode, or a scope asks for a page above 0.',
+      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, a scope lacks entityType or comes with entityCode or entityCodes, or a scope asks for a page above 0.',
       recovery:
-        'Call ioda_get_alerts at page 0 with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+        'Call ioda_get_alerts at page 0 with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
     },
     {
       reason: 'invalid_window',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'Reversed, future, millisecond, or over-31-day window.',
-      recovery:
-        'Call ioda_get_alerts with integer Unix seconds from < until <= now and a window no longer than 31 days; split longer investigations into adjacent windows; shared boundaries can duplicate detections.',
+      when: `Reversed, future, millisecond, or longer than ${outageWindowRule}.`,
+      recovery: `Call ioda_get_alerts with integer Unix seconds from < until <= now and a window no longer than ${outageWindowRule}. Split longer investigations into adjacent windows. Shared boundaries can duplicate detections.`,
     },
     {
       reason: 'upstream_bad_request',
@@ -167,13 +163,16 @@ export const getAlerts = tool('ioda_get_alerts', {
   ],
   async handler(input, ctx) {
     const { now, deadline } = invocationClock();
-    validateWindow(input, now);
-    const source = sourceFilter(input.source);
-    const ignoreMethods = ignoredMethods(input.ignoreMethods, source);
+    const selection = outageSelection(input, now);
     const limit = clampLimit(input.limit, input.page, ctx, 'ioda_get_alerts');
-    const extend = clampExtendWindow(input.extendWindowSeconds, 'ioda_get_alerts', input, now, ctx);
-    const filter = entityFilter(input);
-    const scope = relatedScope(input);
+    const extend = clampExtendWindow(
+      input.extendWindowSeconds,
+      'ioda_get_alerts',
+      selection,
+      now,
+      ctx,
+    );
+    const scope = selection.relatedToType;
     if (scope && input.page > 0)
       throw ctx.fail(
         'invalid_scope',
@@ -181,12 +180,7 @@ export const getAlerts = tool('ioda_get_alerts', {
         { recovery: { hint: scopedRoute } },
       );
     const request = {
-      ...filter,
-      ...scope,
-      from: input.from,
-      until: input.until,
-      ...(ignoreMethods && { ignoreMethods }),
-      ...(source && { source }),
+      ...selection,
       extendWindowSeconds: extend.value,
       limit: limit.value,
       page: input.page,
@@ -209,13 +203,14 @@ export const getAlerts = tool('ioda_get_alerts', {
         {
           ...request,
           scope: scope ? 'related' : request.entityType ? 'entity' : 'global',
-          source: source ?? 'all',
+          source: request.source ?? 'all',
         },
         [
           limit.notice,
           extend.notice,
-          unknownExclusionNotice(ignoreMethods),
+          unknownExclusionNotice(request.ignoreMethods),
           relatedMembershipNotice('ioda_get_alerts', request),
+          missingCodesNotice(request.entityCodes, result.pagination, result.alerts),
           placeholderRegionNotice(result.alerts.map((alert) => alert.entity)),
           empty && input.page > 0 && emptyPageNotice('ioda_get_alerts'),
           archive === 'before' && archiveNotice('detections', 'before'),

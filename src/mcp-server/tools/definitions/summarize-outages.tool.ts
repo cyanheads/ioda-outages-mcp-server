@@ -21,25 +21,24 @@ import {
   emptyPageNotice,
   enrichment,
   enrichmentTrailer,
-  entityFilter,
   entityInputs,
   entityType,
   filterInputs,
   finish,
-  ignoredMethods,
   ignoreMethodsInput,
   invocationClock,
+  missingCodesNotice,
+  outageSelection,
+  outageWindowRule,
   pageInputs,
   placeholderRegionNotice,
   relatedMembershipNotice,
-  relatedScope,
   renderOutput,
   SERVED_CAPS,
   scopeInputs,
   unknownCodeNotice,
   unknownExclusionNotice,
   unknownScopeNotice,
-  validateWindow,
   windowInputs,
 } from '../ioda-common.js';
 
@@ -51,12 +50,12 @@ const Output = z.object({
   provenance: ProvenanceSchema.describe('Endpoint and original source attribution.'),
 });
 export const summarizeOutages = tool('ioda_summarize_outages', {
-  description:
-    "Rank the entities of one entityType by IODA's outage summary score over an explicit Unix-second window of at most 31 days, such as the countries or a country's regions hit hardest this week. Rows keep IODA's order, descending scores.overall. Region rankings can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. IODA groups overlapping events and multiplies the highest event score for each fully qualified source identifier in each group. Overall sums those products, excluding groups that contain only merit-nt and began more than three days before from. Their events still contribute to per-method totals and event_cnt. Each <source>.<method> key sums that method's event scores for its source. Scores are window totals for ranking the rows of one request, not current status, and are not comparable across requests with different windows. Add entityCode for one entity, or relatedToType and relatedToCode to rank entityType entities within one country, region, ASN, or geoasn; large type-only rankings can time out. Event-start selection includes until, so adjacent windows can duplicate boundary detections. ignoreMethods excludes source.method, source.*, or *.method upstream before scoring; keep exclusions fixed when comparing rankings or drilling into events and alerts. An empty result is not an all-clear. Pages are zero-based; keep filters and limit fixed.",
+  description: `Rank the entities of one entityType by IODA's outage summary score over an explicit Unix-second window of at most ${outageWindowRule}, such as the countries or a country's regions hit hardest this week. Rows keep IODA's order, descending scores.overall. Region rankings can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. IODA groups overlapping events and multiplies the highest event score for each fully qualified source identifier in each group. Overall sums those products, excluding groups that contain only merit-nt and began more than three days before from. Their events still contribute to per-method totals and event_cnt. Each <source>.<method> key sums that method's event scores for its source. Scores are window totals for ranking the rows of one request, not current status, and are not comparable across requests with different windows. Add entityCode for one entity, entityCodes for a selected set, or relatedToType and relatedToCode to rank entityType entities within one country, region, ASN, or geoasn; large type-only rankings can time out. Event-start selection includes until, so adjacent windows can duplicate boundary detections. ignoreMethods excludes source.method, source.*, or *.method upstream before scoring; keep exclusions fixed when comparing rankings or drilling into events and alerts. An empty result is not an all-clear. Pages are zero-based; keep filters and limit fixed.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     entityType: entityInputs.entityType,
     entityCode: filterInputs.entityCode,
+    entityCodes: filterInputs.entityCodes,
     ...scopeInputs,
     ...windowInputs,
     ...pageInputs('ioda_summarize_outages'),
@@ -79,7 +78,7 @@ export const summarizeOutages = tool('ioda_summarize_outages', {
       reason: 'invalid_entity',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'entityCode is incompatible with entityType, zero or out of range.',
+      when: 'A code is incompatible with entityType or out of range (region 0 is valid), both code filters are present, or entityCodes is empty or exceeds 500 distinct codes.',
       recovery:
         'Call ioda_summarize_outages with entityType country, region, asn, or geoasn; to score one entity, resolve it with ioda_search_entities and pass a returned code as entityCode.',
     },
@@ -87,17 +86,16 @@ export const summarizeOutages = tool('ioda_summarize_outages', {
       reason: 'invalid_scope',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, or a scope comes with entityCode.',
+      when: 'relatedToType and relatedToCode are incomplete or incompatible, the code is zero or out of range, or a scope comes with entityCode or entityCodes.',
       recovery:
-        'Call ioda_summarize_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and no entityCode, or omit both scope fields; resolve the scope code with ioda_search_entities.',
+        'Call ioda_summarize_outages with entityType, both relatedToType and relatedToCode (country, region, asn, or geoasn and its code), and neither entityCode nor entityCodes, or omit both scope fields; resolve the scope code with ioda_search_entities.',
     },
     {
       reason: 'invalid_window',
       code: JsonRpcErrorCode.ValidationError,
       thrownBy: 'service',
-      when: 'Reversed, future, millisecond, or over-31-day window.',
-      recovery:
-        'Call ioda_summarize_outages with integer Unix seconds from < until <= now and a window no longer than 31 days; split longer investigations into adjacent windows; shared boundaries can duplicate detections.',
+      when: `Reversed, future, millisecond, or longer than ${outageWindowRule}.`,
+      recovery: `Call ioda_summarize_outages with integer Unix seconds from < until <= now and a window no longer than ${outageWindowRule}. Split longer investigations into adjacent windows. Shared boundaries can duplicate detections.`,
     },
     {
       reason: 'upstream_bad_request',
@@ -160,27 +158,21 @@ export const summarizeOutages = tool('ioda_summarize_outages', {
   ],
   async handler(input, ctx) {
     const { now, deadline } = invocationClock();
-    validateWindow(input, now);
-    const ignoreMethods = ignoredMethods(input.ignoreMethods);
-    const filter = entityFilter(input);
+    const selection = outageSelection(input, now);
     // entityType is required here, so a blank one is an invalid type before any scope check.
     const type = entityType(input.entityType);
-    const scope = relatedScope(input);
+    const scope = selection.relatedToType;
     const limit = clampLimit(input.limit, input.page, ctx, 'ioda_summarize_outages');
     const extend = clampExtendWindow(
       input.extendWindowSeconds,
       'ioda_summarize_outages',
-      input,
+      selection,
       now,
       ctx,
     );
     const request = {
+      ...selection,
       entityType: type,
-      ...(filter.entityCode && { entityCode: filter.entityCode }),
-      ...scope,
-      from: input.from,
-      until: input.until,
-      ...(ignoreMethods && { ignoreMethods }),
       extendWindowSeconds: extend.value,
       limit: limit.value,
       page: input.page,
@@ -202,8 +194,9 @@ export const summarizeOutages = tool('ioda_summarize_outages', {
         [
           limit.notice,
           extend.notice,
-          unknownExclusionNotice(ignoreMethods),
+          unknownExclusionNotice(request.ignoreMethods),
           relatedMembershipNotice('ioda_summarize_outages', request),
+          missingCodesNotice(request.entityCodes, result.pagination, result.summaries),
           placeholderRegionNotice(result.summaries.map((summary) => summary.entity)),
           empty && input.page > 0 && emptyPageNotice('ioda_summarize_outages'),
           archive === 'before' && archiveNotice('detections', 'before'),
