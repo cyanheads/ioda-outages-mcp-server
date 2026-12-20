@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.3.4](changelog/0.3.x/0.3.4.md) — 2026-12-20
+
+Compare selected entities in one IODA ranking, event search, or alert feed. Outage windows can span 31 days for up to 20 explicit codes and 28 days otherwise.
+
 ## [0.3.3](changelog/0.3.x/0.3.3.md) — 2026-12-10
 
 Page through more IODA entities, alerts, and rankings per call, and resolve exact entity codes in one page.
