@@ -1,6 +1,6 @@
 # ioda-outages-mcp-server - Directory Structure
 
-Generated on: 2026-12-20 22:11:56
+Generated on: 2026-12-29 15:29:36
 
 ```text
 ioda-outages-mcp-server/
@@ -134,7 +134,6 @@ ioda-outages-mcp-server/
 │   ├── lint-mcp.ts
 │   ├── lint-packaging.ts
 │   ├── list-skills.ts
-│   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
 ├── skills/
@@ -167,7 +166,10 @@ ioda-outages-mcp-server/
 │   ├── config/
 │   │   └── server-config.test.ts
 │   ├── fixtures/
-│   │   └── outage-contracts.json
+│   │   ├── entities-folding.json
+│   │   ├── outage-contracts.json
+│   │   ├── outages-status-batch.json
+│   │   └── signals-batch.json
 │   ├── integration/
 │   │   └── investigation.test.ts
 │   ├── scripts/
