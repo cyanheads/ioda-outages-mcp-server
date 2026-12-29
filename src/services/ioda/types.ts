@@ -53,6 +53,7 @@ export interface EventRequest extends PageRequest, EntityFilter, ScopeFilter, Ti
   extendWindowSeconds: number;
   ignoreMethods?: string[];
   includeAlerts: boolean;
+  mergeSources?: boolean;
   order?: EventOrder;
   source?: Source;
 }
@@ -68,11 +69,16 @@ export interface SummaryRequest extends PageRequest, EntityFilter, ScopeFilter, 
   extendWindowSeconds: number;
   ignoreMethods?: string[];
 }
-/** Canonical single-source signal request. */
-export interface SignalRequest extends EntityReference, TimeWindow {
-  maxPoints: number;
-  source: SignalSource;
-}
+/** Mutually exclusive entity selection for one signal request. */
+export type SignalEntity =
+  | { entityType: EntityType; entityCode: string; entityCodes?: never }
+  | { entityType: EntityType; entityCodes: string[]; entityCode?: never };
+/** Canonical single-source signal request for one entity or up to 50 entities of one type. */
+export type SignalRequest = SignalEntity &
+  TimeWindow & {
+    maxPoints: number;
+    source: SignalSource;
+  };
 /** Captured status clock and lookback window. */
 export interface StatusRequest extends EntityReference {
   asOf: number;

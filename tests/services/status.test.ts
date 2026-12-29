@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessDetection,
+  PUBLICATION_ALLOWANCES,
+  STATUS_PUBLICATION_ALLOWANCES,
   sourceCoverage,
   summarizeSeries as summarize,
 } from '../../src/services/ioda/status.js';
@@ -300,5 +302,25 @@ describe('detection evidence', () => {
     expect(assessDetection([], [])).toBe('none_returned');
     expect(assessDetection(undefined, [])).toBe('unknown');
     expect(assessDetection(undefined, [{ ...alert, level: 'critical' }])).toBe('observed');
+  });
+});
+
+describe('publication allowance tables', () => {
+  it('keeps status allowances on the three core sources only', () => {
+    expect(STATUS_PUBLICATION_ALLOWANCES).toEqual({
+      bgp: 1800,
+      'ping-slash24': 1800,
+      'merit-nt': 10800,
+    });
+  });
+  it('registers 1800-second allowances for active-probing loss and latency signals', () => {
+    expect(PUBLICATION_ALLOWANCES).toEqual({
+      bgp: 1800,
+      'ping-slash24': 1800,
+      'merit-nt': 10800,
+      gtr: 10800,
+      'ping-slash24-loss': 1800,
+      'ping-slash24-latency': 1800,
+    });
   });
 });

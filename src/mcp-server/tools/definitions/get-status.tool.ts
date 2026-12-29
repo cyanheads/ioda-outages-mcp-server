@@ -22,6 +22,7 @@ import {
   entityInputs,
   finish,
   invocationClock,
+  openEventsNotice,
   renderOutput,
   requiredEntity,
 } from '../ioda-common.js';
@@ -133,6 +134,8 @@ export const getStatus = tool('ioda_get_status', {
         lookback.notice,
         result.components.some((item) => item.state === 'failed') &&
           'Evidence is incomplete. Follow each failed component recovery with its standalone tool; missing evidence does not establish healthy connectivity.',
+        result.events &&
+          openEventsNotice(result.events.items, { kind: 'status', asOf: result.asOf }),
         request.entityType === 'asn' &&
           !returned &&
           `No event, alert, or series was returned. ${asnPlaceholderNotice}`,

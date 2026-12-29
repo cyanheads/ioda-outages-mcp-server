@@ -8,11 +8,13 @@ import { ATTR_MCP_TOOL_NAME, createCounter, markdownLink } from '@cyanheads/mcp-
 import { activeServerConfig } from '@/config/server-config.js';
 import { cancelledError, type IodaTool, iodaError } from '@/services/ioda/errors.js';
 import {
+  type Alert,
   ARCHIVE_STARTS,
   type Entity,
   type EntityReference,
   type EntityType,
   EntityTypeSchema,
+  type Event,
   MAX_POINTS,
   type Pagination,
   type RelatedScope,
@@ -26,6 +28,7 @@ import type {
   AlertRequest,
   EntityFilter,
   EventRequest,
+  SignalEntity,
   SummaryRequest,
 } from '@/services/ioda/types.js';
 
@@ -128,17 +131,19 @@ export const queryInput = z
   )
   .optional()
   .describe(
-    'Case-insensitive name substring, matched literally (% and _ are not wildcards); trimmed to at most 200 UTF-16 code units, and blank is omitted. Mutually exclusive with entityCode.',
+    'Case-insensitive name substring (% and _ are not wildcards); trimmed to at most 200 UTF-16 code units, and blank is omitted. For country and region, matching folds accents, spaces, periods, dashes, apostrophes, and &/and locally and puts exact matches first; for asn and geoasn, matching is literal against IODA names. Mutually exclusive with entityCode.',
   );
-/** Exactly one ioda_get_signals source: a core source or gtr. */
+const probingMetricGrammar =
+  '[pP][iI][nN][gG]-[sS][lL][aA][sS][hH]24-(?:[lL][oO][sS][sS]|[lL][aA][tT][eE][nN][cC][yY])';
+/** Exactly one ioda_get_signals source: a core source, gtr, or active-probing loss/latency. */
 export const signalSourceInput = z
   .string()
   .regex(
-    inputPattern(`${inputGrammars.numericSource}|[gG][tT][rR]`, false),
-    'Call ioda_get_signals with source bgp, ping-slash24, merit-nt, or gtr; case and surrounding whitespace are accepted.',
+    inputPattern(`${inputGrammars.numericSource}|${probingMetricGrammar}|[gG][tT][rR]`, false),
+    'Call ioda_get_signals with source bgp, ping-slash24, merit-nt, gtr, ping-slash24-loss, or ping-slash24-latency; case and surrounding whitespace are accepted.',
   )
   .describe(
-    'Exactly bgp, ping-slash24, merit-nt, or gtr; case and whitespace normalized. gtr (Google Transparency Report traffic) covers countries only; ucsd-nt is not supported.',
+    'Exactly bgp, ping-slash24, merit-nt, gtr, ping-slash24-loss, or ping-slash24-latency; case and whitespace normalized. ping-slash24-loss and ping-slash24-latency cover countries, regions, and ASNs (not geoasn); gtr (Google Transparency Report traffic) covers countries only; ucsd-nt is not supported.',
   );
 
 /** Transport strings admit the canonicalization promised to callers. */
@@ -243,6 +248,8 @@ function archiveDay(series: keyof typeof ARCHIVE_STARTS): string {
 }
 /** Only specific selections qualify for IODA's longer outage window. */
 export const outageWindowRule = '28 days, or 31 days with entityCode or 1–20 distinct entityCodes';
+/** Multi-entity signal queries above 20 distinct codes have a shorter IODA window cap. */
+export const signalWindowRule = '31 days, or 7 days with 21–50 distinct entityCodes';
 /** Historical windows are always explicit. */
 export const windowInputs = {
   from: z
@@ -263,10 +270,10 @@ export const windowInputs = {
 /** Requested signal bounds differ from the aligned returned bucket interval. */
 export const signalWindowInputs = {
   from: windowInputs.from.describe(
-    `Requested start Unix seconds UTC; window at most 31 days. Aligned returned buckets may begin earlier. IODA's API holds no merit-nt observations before ${archiveDay('merit-nt')} UTC, no bgp before ${archiveDay('bgp')}, and no ping-slash24 before ${archiveDay('ping-slash24')}.`,
+    `Requested start Unix seconds UTC; window at most ${signalWindowRule}. Aligned returned buckets may begin earlier. IODA's API holds no merit-nt observations before ${archiveDay('merit-nt')} UTC, no bgp before ${archiveDay('bgp')}, no ping-slash24 before ${archiveDay('ping-slash24')}, and no ping-slash24-loss or ping-slash24-latency before ${archiveDay('ping-slash24-loss')}.`,
   ),
   until: windowInputs.until.describe(
-    'Requested end Unix seconds UTC, after from and no later than now. Returned bucket bounds are exclusive and may extend beyond this requested bound due to alignment.',
+    `Requested end Unix seconds UTC, after from and no later than now; window at most ${signalWindowRule}. Returned bucket bounds are exclusive and may extend beyond this requested bound due to alignment.`,
   ),
 };
 /** Required canonical request echo with optional result guidance. */
@@ -370,6 +377,27 @@ interface ScopedInput extends EntityInput {
   relatedToCode?: string | undefined;
   relatedToType?: string | undefined;
 }
+/** Normalize and deduplicate an entityCodes list in first-seen order under a caller-supplied cap. */
+function normalizeEntityCodes(
+  type: EntityType,
+  rawCodes: readonly string[],
+  limits: { maxCodes: number; tooManyMessage: string; emptyMessage: string },
+): string[] {
+  const codes = new Set<string>();
+  for (const [index, member] of rawCodes.entries()) {
+    const canonical = canonicalCode(type, member.trim());
+    if ('problem' in canonical) {
+      const label = /^[a-z0-9-]+$/i.test(member) ? ` (${JSON.stringify(member)})` : '';
+      throw invalidEntity(
+        `Member ${index + 1} of entityCodes${label} does not fit ${type}. ${canonical.problem}`,
+      );
+    }
+    codes.add(canonical.code);
+    if (codes.size > limits.maxCodes) throw invalidEntity(limits.tooManyMessage);
+  }
+  if (!codes.size) throw invalidEntity(limits.emptyMessage);
+  return [...codes];
+}
 /** Canonical selection. Never turn an empty or partially valid list into a broader query. */
 export function entityFilter(input: EntityInput): EntityFilter {
   const rawType = optionalText(input.entityType);
@@ -380,26 +408,14 @@ export function entityFilter(input: EntityInput): EntityFilter {
         'entityCodes requires one entityType and cannot be combined with entityCode.',
       );
     const type = entityType(rawType);
-    const codes = new Set<string>();
-    for (const [index, member] of input.entityCodes.entries()) {
-      const canonical = canonicalCode(type, member.trim());
-      if ('problem' in canonical) {
-        const label = /^[a-z0-9-]+$/i.test(member) ? ` (${JSON.stringify(member)})` : '';
-        throw invalidEntity(
-          `Member ${index + 1} of entityCodes${label} does not fit ${type}. ${canonical.problem}`,
-        );
-      }
-      codes.add(canonical.code);
-      if (codes.size > 500)
-        throw invalidEntity(
-          'Select at most 500 distinct entityCodes. IODA cannot rank separate requests as one set.',
-        );
-    }
-    if (!codes.size)
-      throw invalidEntity(
+    const codes = normalizeEntityCodes(type, input.entityCodes, {
+      maxCodes: 500,
+      tooManyMessage:
+        'Select at most 500 distinct entityCodes. IODA cannot rank separate requests as one set.',
+      emptyMessage:
         'Provide at least one code in entityCodes, or omit the list to query the whole type.',
-      );
-    return { entityType: type, entityCodes: [...codes] };
+    });
+    return { entityType: type, entityCodes: codes };
   }
   if (!rawType) {
     if (rawCode) throw invalidEntity('entityCode requires entityType.');
@@ -501,6 +517,9 @@ export function unknownExclusionNotice(methods: string[] | undefined): string | 
 /** Millisecond timestamps have exceeded this since 1973; Unix seconds reach it in year 5138. */
 const MILLISECOND_BOUND = 100_000_000_000;
 const MAX_WINDOW_SECONDS = 31 * 86400;
+const SIGNAL_MAX_CODES = 50;
+const SIGNAL_MANY_ENTITIES_THRESHOLD = 20;
+const SIGNAL_MANY_ENTITIES_WINDOW_SECONDS = 7 * 86400;
 function outageLimitSeconds(filter: EntityFilter): number {
   return filter.entityCode || (filter.entityCodes && filter.entityCodes.length <= 20)
     ? MAX_WINDOW_SECONDS
@@ -519,14 +538,11 @@ function windowViolation(
     return `${milliseconds.map(([bound, value]) => `${bound} ${value}`).join(' and ')} ${milliseconds.length > 1 ? 'look' : 'looks'} like milliseconds; pass Unix seconds (divide by 1000).`;
   if (from >= until) return `from ${from} is not before until ${until}.`;
   if (until > nowSeconds) return `until ${until} is after now (${nowSeconds}).`;
-  if (until - from > MAX_WINDOW_SECONDS)
-    return kind === 'outages'
-      ? outageWindowMessage(until - from)
-      : `The window spans ${until - from} seconds, over the 31-day limit of ${MAX_WINDOW_SECONDS}.`;
+  if (until - from > MAX_WINDOW_SECONDS) return windowSpanMessage(until - from, kind);
   return;
 }
-function outageWindowMessage(seconds: number): string {
-  return `The window spans ${seconds} seconds. IODA accepts at most ${outageWindowRule}.`;
+function windowSpanMessage(seconds: number, kind: 'signals' | 'outages'): string {
+  return `The window spans ${seconds} seconds. IODA accepts at most ${kind === 'outages' ? outageWindowRule : signalWindowRule}.`;
 }
 /** Reject an invalid historical interval; the declared invalid_window contract supplies recovery. */
 export function validateWindow(
@@ -536,6 +552,40 @@ export function validateWindow(
 ): void {
   const violation = windowViolation(input, Math.floor(now / 1000), kind);
   if (violation) throw validationError(violation, { reason: 'invalid_window' });
+}
+/**
+ * Validate a signal window and entity selection in outageSelection's precedence order: basic
+ * window checks, mutually exclusive entity selection and deduplication (max 50 distinct codes),
+ * then the post-deduplication 7-day cap for 21–50 distinct codes.
+ */
+export function signalSelection(
+  input: TimeWindow & {
+    entityType: string;
+    entityCode?: string | undefined;
+    entityCodes?: string[] | undefined;
+  },
+  now: number,
+): SignalEntity & TimeWindow {
+  validateWindow(input, now, 'signals');
+  const type = entityType(input.entityType);
+  const rawCode = optionalText(input.entityCode);
+  if (input.entityCodes) {
+    if (rawCode) throw invalidEntity('Provide either entityCode or entityCodes, not both.');
+    const codes = normalizeEntityCodes(type, input.entityCodes, {
+      maxCodes: SIGNAL_MAX_CODES,
+      tooManyMessage: `Select at most ${SIGNAL_MAX_CODES} distinct entityCodes per ioda_get_signals call.`,
+      emptyMessage: 'Provide at least one code in entityCodes, or pass a single entityCode.',
+    });
+    const span = input.until - input.from;
+    if (codes.length > SIGNAL_MANY_ENTITIES_THRESHOLD && span > SIGNAL_MANY_ENTITIES_WINDOW_SECONDS)
+      throw validationError(windowSpanMessage(span, 'signals'), { reason: 'invalid_window' });
+    return { entityType: type, entityCodes: codes, from: input.from, until: input.until };
+  }
+  if (!rawCode)
+    throw invalidEntity('Provide either entityCode or entityCodes for ioda_get_signals.');
+  const canonical = canonicalCode(type, rawCode);
+  if ('problem' in canonical) throw invalidEntity(canonical.problem);
+  return { entityType: type, entityCode: canonical.code, from: input.from, until: input.until };
 }
 /** Preserve window and method error precedence. The tighter outage limit depends on distinct codes. */
 export function outageSelection(
@@ -552,7 +602,7 @@ export function outageSelection(
   const filter = entityFilter(input);
   const span = input.until - input.from;
   if (span > outageLimitSeconds(filter))
-    throw validationError(outageWindowMessage(span), { reason: 'invalid_window' });
+    throw validationError(windowSpanMessage(span, 'outages'), { reason: 'invalid_window' });
   return {
     ...filter,
     ...relatedScope(input),
@@ -682,14 +732,26 @@ export function clampExtendWindow(
   );
 }
 /**
- * Two-space JSON layout, except arrays holding only numbers and nulls stay on one line.
- * Pieces accumulate in `out` and join once, so cost stays linear in the rendered size.
+ * Two-space JSON layout, except arrays holding only numbers and nulls stay on one line and
+ * non-empty arrays of plain objects render one compact-JSON item per indented line. Pieces
+ * accumulate in `out` and join once, so cost stays linear in the rendered size.
  */
 function layout(value: unknown, indent: string, out: string[]): void {
   const inner = `${indent}  `;
   if (Array.isArray(value)) {
     if (value.every((item) => item === null || typeof item === 'number')) {
       out.push(JSON.stringify(value));
+      return;
+    }
+    if (
+      value.length > 0 &&
+      value.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+    ) {
+      out.push('[');
+      for (let index = 0; index < value.length; index++) {
+        out.push(index ? ',\n' : '\n', inner, JSON.stringify(value[index]));
+      }
+      out.push(`\n${indent}]`);
       return;
     }
     out.push('[');
@@ -842,6 +904,60 @@ export function missingCodesNotice(
   if (missing.length)
     return `No rows for ${missing.join(', ')}. IODA can omit unknown codes. Absence establishes neither coverage nor an all-clear.`;
   return;
+}
+/** Context needed to classify returned events ending at the query boundary. */
+type OpenEventsContext =
+  | { kind: 'events'; until: number; extendWindowSeconds: number; now: number }
+  | { kind: 'status'; asOf: number };
+/** True when nested alerts show every represented (datasource, method) stream ending normal. */
+function recoveredInAlerts(event: Event): boolean {
+  const alerts = event.alerts;
+  if (!alerts?.length) return false;
+  const latestByStream = new Map<string, Alert>();
+  for (const alert of alerts) {
+    const key = JSON.stringify([alert.datasource, alert.method ?? null]);
+    const previous = latestByStream.get(key);
+    if (!previous || alert.time >= previous.time) latestByStream.set(key, alert);
+  }
+  for (const alert of latestByStream.values()) {
+    if (alert.level !== 'normal') return false;
+  }
+  return true;
+}
+/**
+ * Flag returned events whose end equals the window boundary or IODA's 300-second ceiling snap
+ * without a recovery alert; event rows, scores, and schemas remain unchanged.
+ */
+export function openEventsNotice(
+  events: readonly Event[],
+  context: OpenEventsContext,
+): string | undefined {
+  if (!events.length) return;
+  const boundary = context.kind === 'events' ? context.until : context.asOf;
+  const snapped = Math.ceil(boundary / 300) * 300;
+  let count = 0;
+  let matchedSnapped = false;
+  for (const event of events) {
+    if (event.until !== boundary && event.until !== snapped) continue;
+    if (recoveredInAlerts(event)) continue;
+    count++;
+    if (snapped !== boundary && event.until === snapped) matchedSnapped = true;
+  }
+  if (!count) return;
+  const total = events.length;
+  const totalWord = total === 1 ? 'event' : 'events';
+  const verb = count === 1 ? 'ends' : 'end';
+  const boundText = matchedSnapped ? `${boundary}, snapped to ${snapped}` : String(boundary);
+  if (context.kind === 'status') {
+    return `${count} of ${total} returned ${totalWord} ${verb} at asOf (${boundText}), the end IODA assigns when no recovery alert is recorded by then. Recent observations can be unpublished, so this is not a current-state verdict.`;
+  }
+  const searchedTo = Math.min(
+    Math.floor(context.now / 1000),
+    snapped + context.extendWindowSeconds,
+  );
+  const pronoun = count === 1 ? 'it' : 'them';
+  const scorePhrase = count === 1 ? 'its score counts' : 'their scores count';
+  return `${count} of ${total} ${totalWord} on this page ${verb} at until (${boundText}), the end IODA assigns when no recovery alert is found by ${searchedTo}. Do not report ${pronoun} as recovered; ${scorePhrase} only up to until.`;
 }
 /**
  * The single notice path for every tool. Parts join in the order given — served-cap and

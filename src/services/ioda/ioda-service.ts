@@ -4,16 +4,22 @@
  */
 import { type Context, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode, type McpError } from '@cyanheads/mcp-ts-core/errors';
+import { BoundedCache } from '@cyanheads/mcp-ts-core/utils';
 import { IodaApiClient } from './api-client.js';
 import { cancelledError, type IodaTool, iodaError, rerouteRecovery } from './errors.js';
 import {
   AlertSchema,
+  type Entity,
   EntitySchema,
   EventSchema,
+  type NumericSeries,
   NumericSeriesSchema,
   type NumericSource,
   type Pagination,
+  type ProbingMetricSeries,
+  ProbingMetricSeriesSchema,
   type Provenance,
+  type SignalSource,
   SOURCE_UNITS,
   type StatusEvidence,
   SummarySchema,
@@ -52,8 +58,14 @@ export const MAX_POINTS = 10000;
  * 24-hour lookback is at most 288 native buckets, so 2000 points always returns native buckets.
  */
 export const STATUS_REQUESTS = {
-  events: { limit: 20, page: 0, includeAlerts: false, extendWindowSeconds: 1209600 },
-  alerts: { limit: 100, page: 0, extendWindowSeconds: 0 },
+  events: {
+    limit: 1000,
+    page: 0,
+    order: 'time_desc',
+    includeAlerts: false,
+    extendWindowSeconds: 1209600,
+  },
+  alerts: { limit: 1600, page: 0, extendWindowSeconds: 0 },
   signals: { maxPoints: 2000 },
 } as const;
 
@@ -63,6 +75,174 @@ const eventOrderBy = {
   time_desc: 'time/desc',
   score_desc: 'score/desc',
 } as const satisfies Record<NonNullable<EventRequest['order']>, string>;
+
+/** Canonical unpacked subtype order for InfluxV2 append-mode active-probing metrics. */
+const PROBING_METRIC_SUBTYPES = {
+  'ping-slash24-loss': ['loss_pct', 'probe_count'],
+  'ping-slash24-latency': [
+    'min_latency',
+    'p10_latency',
+    'median_latency',
+    'mean_latency',
+    'p90_latency',
+    'max_latency',
+  ],
+} as const;
+type ProbingMetricSource = keyof typeof PROBING_METRIC_SUBTYPES;
+const PROBING_METRIC_SUBTYPE_SETS: Record<ProbingMetricSource, ReadonlySet<string>> = {
+  'ping-slash24-loss': new Set(PROBING_METRIC_SUBTYPES['ping-slash24-loss']),
+  'ping-slash24-latency': new Set(PROBING_METRIC_SUBTYPES['ping-slash24-latency']),
+};
+const EntityListSchema = z.array(EntitySchema);
+const ProbingSignalResponseSchema = z.array(z.array(ProbingMetricSeriesSchema)).min(1);
+const NumericSignalResponseSchema = z.array(z.array(NumericSeriesSchema)).min(1);
+
+function isProbingMetricSource(source: SignalSource): source is ProbingMetricSource {
+  return Object.hasOwn(PROBING_METRIC_SUBTYPES, source);
+}
+
+/**
+ * Unpack one InfluxV2 append-mode probing series into one NumericSeries per measure in canonical
+ * order, appending any extra numeric/nullable `agg_values` keys lexicographically.
+ */
+function unpackProbingMetricSeries(
+  raw: ProbingMetricSeries,
+  source: ProbingMetricSource,
+): NumericSeries[] {
+  const canonical = PROBING_METRIC_SUBTYPES[source];
+  const canonicalSet = PROBING_METRIC_SUBTYPE_SETS[source];
+  const extraKeys = new Set<string>();
+  for (const bucket of raw.values) {
+    if (bucket === null) continue;
+    for (const key of Object.keys(bucket[0].agg_values)) {
+      if (!canonicalSet.has(key)) extraKeys.add(key);
+    }
+  }
+  const subtypes = [...canonical, ...[...extraKeys].sort()];
+  return subtypes.map((subtype) =>
+    NumericSeriesSchema.parse({
+      ...raw,
+      subtype,
+      values: raw.values.map((bucket) => {
+        if (bucket === null) return null;
+        const aggValues = bucket[0].agg_values;
+        return Object.hasOwn(aggValues, subtype) ? (aggValues[subtype] ?? null) : null;
+      }),
+    }),
+  );
+}
+
+/** Verify a returned signal series matches the requested entity set, source, and bucket geometry. */
+function validateSignalSeries(
+  item: Pick<
+    NumericSeries,
+    'datasource' | 'entityType' | 'entityCode' | 'from' | 'until' | 'step' | 'nativeStep'
+  > & { values: readonly unknown[] },
+  input: SignalRequest,
+  requestedCodes: ReadonlySet<string>,
+): void {
+  const valueCount = item.values.length;
+  if (
+    item.datasource !== input.source ||
+    item.entityType !== input.entityType ||
+    !requestedCodes.has(item.entityCode)
+  ) {
+    throw iodaError(
+      JsonRpcErrorCode.SerializationError,
+      'upstream_schema',
+      'IODA returned a series outside the requested entity or source.',
+      'ioda_get_signals',
+    );
+  }
+  if (
+    valueCount > 0 &&
+    (item.from <= 0 || item.until <= item.from || item.until - item.from !== valueCount * item.step)
+  ) {
+    // A larger maxPoints changes the request only while it aggregates the window below the cap.
+    const aggregated =
+      input.maxPoints < MAX_POINTS && input.maxPoints * item.nativeStep < input.until - input.from;
+    throw iodaError(
+      JsonRpcErrorCode.SerializationError,
+      'upstream_schema',
+      'IODA returned inconsistent signal bucket bounds and step.',
+      'ioda_get_signals',
+      {
+        recovery: `Call ioda_get_signals with ${aggregated ? `a larger maxPoints (up to ${MAX_POINTS}) or ` : ''}a narrower window; the source bucket intervals were inconsistent.`,
+      },
+    );
+  }
+}
+
+/** Page size used when loading the full country or region list for local folded matching. */
+const ENTITY_LIST_PAGE_LIMIT = 2800;
+/** Safety page ceiling for full-list loads (28,000 entities) so malformed paging cannot loop. */
+const MAX_ENTITY_LIST_PAGES = 10;
+/** Unscoped country/region cache budget (~2.36 MiB measured across both lists). */
+const ENTITY_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+/** Cache lifetime for unscoped country and region lists. */
+const ENTITY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Shared load budget matching one invocation deadline so a short caller cannot abort others. */
+const ENTITY_LIST_LOAD_BUDGET_MS = 45_000;
+/** Non-decomposing Latin letters folded to plain ASCII equivalents. */
+const FOLD_LETTERS = new Map<string, string>([
+  ['ø', 'o'],
+  ['ł', 'l'],
+  ['đ', 'd'],
+  ['ħ', 'h'],
+  ['ı', 'i'],
+  ['ß', 'ss'],
+  ['æ', 'ae'],
+  ['œ', 'oe'],
+  ['ð', 'd'],
+  ['þ', 'th'],
+  ['ə', 'e'],
+]);
+
+interface FoldedEntity {
+  entity: Entity;
+  folded: string;
+}
+interface CachedEntityList {
+  entries: readonly FoldedEntity[];
+  provenance: Provenance;
+}
+
+/** Fold a country or region name or query for accent-, punctuation-, and spacing-insensitive matching. */
+export function foldEntityName(text: string): string {
+  // Pre-strip combining marks so NFKD runs in linear time; lowercase both sides for Final_Sigma and NFKD expansions.
+  const folded = text
+    .toLowerCase()
+    .replace(/\p{M}/gu, '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[øłđħıßæœðþə]/g, (char) => FOLD_LETTERS.get(char) ?? char);
+  const expanded = /[\p{L}\p{N}]/u.test(folded)
+    ? folded.replaceAll('&', 'and')
+    : folded.replaceAll('&', '');
+  return expanded.replace(/[\s.\p{Pd}'\u2018\u2019\u201B\u02BC\u02BB\u02B9\u2032`\u00B4]+/gu, '');
+}
+
+/** Match pre-sorted entities locally, putting exact matches ahead of partial matches. */
+function matchEntities(entries: readonly FoldedEntity[], query: string): Entity[] {
+  const needle = foldEntityName(query);
+  const exact: Entity[] = [];
+  const partial: Entity[] = [];
+  if (needle) {
+    for (const entry of entries) {
+      if (entry.folded === needle) exact.push(entry.entity);
+      else if (entry.folded.includes(needle)) partial.push(entry.entity);
+    }
+  } else {
+    const rawLower = query.toLowerCase();
+    for (const entry of entries) {
+      const lower = entry.entity.name.toLowerCase();
+      if (lower === rawLower) exact.push(entry.entity);
+      else if (lower.includes(rawLower)) partial.push(entry.entity);
+    }
+  }
+  return exact.length ? [...exact, ...partial] : partial;
+}
 
 type StatusComponent = StatusEvidence['components'][number];
 
@@ -134,25 +314,173 @@ function unknownEntity(
 /** Independently authored client for the supported IODA GET endpoints. */
 export class IodaService {
   private readonly client: IodaApiClient;
+  private readonly now: () => number;
+  private readonly entityCache: BoundedCache<CachedEntityList>;
 
   constructor(dependencies: IodaDependencies = {}) {
     this.client = new IodaApiClient(dependencies);
+    this.now = dependencies.now ?? (() => Date.now());
+    this.entityCache = new BoundedCache<CachedEntityList>({
+      name: 'ioda-entities',
+      maxBytes: ENTITY_CACHE_MAX_BYTES,
+      maxEntries: 2,
+      ttlMs: ENTITY_CACHE_TTL_MS,
+      now: this.now,
+    });
   }
 
-  /** Release the shared upstream queue during application shutdown. */
+  /** Release the shared upstream queue and entity cache during application shutdown. */
   dispose(): void {
+    this.entityCache.clear();
     this.client.dispose();
   }
 
+  private async loadEntityList(
+    entityType: 'country' | 'region',
+    scope: string | undefined,
+    ctx: Context,
+    budget: RequestBudget,
+  ): Promise<CachedEntityList> {
+    const seen = new Set<string>();
+    const entries: FoldedEntity[] = [];
+    let provenance: Provenance | undefined;
+    for (let page = 0; page < MAX_ENTITY_LIST_PAGES; page++) {
+      if (ctx.signal.aborted) throw cancelledError('ioda_search_entities');
+      const result = await this.client.request(
+        '/entities/query',
+        {
+          entityType,
+          relatedTo: scope,
+          limit: ENTITY_LIST_PAGE_LIMIT,
+          page,
+        },
+        EntityListSchema,
+        'ioda_search_entities',
+        ctx,
+        budget,
+      );
+      provenance = result.provenance;
+      let added = 0;
+      for (const entity of result.data) {
+        if (seen.has(entity.code)) continue;
+        seen.add(entity.code);
+        entries.push({ entity, folded: foldEntityName(entity.name) });
+        added++;
+      }
+      if (result.data.length < ENTITY_LIST_PAGE_LIMIT || added === 0) break;
+    }
+    entries.sort((left, right) => {
+      if (left.entity.name !== right.entity.name)
+        return left.entity.name < right.entity.name ? -1 : 1;
+      return left.entity.code < right.entity.code
+        ? -1
+        : left.entity.code > right.entity.code
+          ? 1
+          : 0;
+    });
+    if (!provenance) {
+      throw iodaError(
+        JsonRpcErrorCode.ServiceUnavailable,
+        'upstream_unavailable',
+        'IODA entity list load returned no response.',
+        'ioda_search_entities',
+      );
+    }
+    return { entries, provenance };
+  }
+
+  private async cachedEntityList(
+    entityType: 'country' | 'region',
+    ctx: Context,
+    budget: RequestBudget,
+  ): Promise<CachedEntityList> {
+    if (ctx.signal.aborted) throw cancelledError('ioda_search_entities');
+    const cached = this.entityCache.get(entityType);
+    if (cached) {
+      if (this.now() >= budget.deadline)
+        throw iodaError(
+          JsonRpcErrorCode.Timeout,
+          'upstream_timeout',
+          'IODA invocation deadline expired.',
+          'ioda_search_entities',
+        );
+      return cached;
+    }
+    const remaining = budget.deadline - 1000 - this.now();
+    if (remaining <= 0)
+      throw iodaError(
+        JsonRpcErrorCode.Timeout,
+        'upstream_timeout',
+        'IODA collection deadline expired.',
+        'ioda_search_entities',
+      );
+    const deadlineController = new AbortController();
+    const deadlineSentinel = new Error('IODA collection deadline expired.');
+    const timeout = setTimeout(() => deadlineController.abort(deadlineSentinel), remaining);
+    const waitSignal = AbortSignal.any([ctx.signal, deadlineController.signal]);
+    try {
+      return await this.entityCache.getOrLoad(
+        entityType,
+        (loadSignal) =>
+          this.loadEntityList(
+            entityType,
+            undefined,
+            { ...ctx, signal: loadSignal },
+            { deadline: this.now() + ENTITY_LIST_LOAD_BUDGET_MS },
+          ),
+        { signal: waitSignal },
+      );
+    } catch (error) {
+      if (ctx.signal.aborted) throw cancelledError('ioda_search_entities');
+      if (deadlineController.signal.aborted || error === deadlineSentinel)
+        throw iodaError(
+          JsonRpcErrorCode.Timeout,
+          'upstream_timeout',
+          'IODA collection timed out.',
+          'ioda_search_entities',
+        );
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   /**
-   * Fetch one entity page; names are not coverage claims. IODA matches `search` as
-   * `name ILIKE '%<search>%'`, so each `\`, `%`, and `_` is backslash-escaped to match literally.
+   * Fetch one entity page; names are not coverage claims. Country and region queries fold and
+   * paginate locally over the type's full list (cached 24 hours when unscoped); plain listings,
+   * exact codes, and asn/geoasn queries stay on the direct single-page upstream path, where `\`,
+   * `%`, and `_` are backslash-escaped for literal `ILIKE` matching.
    */
   async searchEntities(
     input: EntitySearch,
     ctx: Context,
     budget: RequestBudget,
   ): Promise<EntityResult> {
+    if (
+      input.query &&
+      !input.entityCode &&
+      (input.entityType === 'country' || input.entityType === 'region')
+    ) {
+      const scope = relatedTo(input);
+      const list = scope
+        ? await this.loadEntityList(input.entityType, scope, ctx, budget)
+        : await this.cachedEntityList(input.entityType, ctx, budget);
+      const matches = matchEntities(list.entries, input.query);
+      const offset = input.page * input.limit;
+      const entities = matches.slice(offset, offset + input.limit);
+      const more = offset + input.limit < matches.length;
+      return {
+        entities,
+        pagination: {
+          page: input.page,
+          limit: input.limit,
+          returned: entities.length,
+          more: more ? 'possible' : 'no',
+          ...(more && { nextPage: input.page + 1 }),
+        },
+        provenance: list.provenance,
+      };
+    }
     const result = await this.client.request(
       '/entities/query',
       {
@@ -163,7 +491,7 @@ export class IodaService {
         limit: input.limit,
         page: input.page,
       },
-      z.array(EntitySchema),
+      EntityListSchema,
       'ioda_search_entities',
       ctx,
       budget,
@@ -179,7 +507,7 @@ export class IodaService {
     };
   }
 
-  /** Fetch one page of unmerged events in the requested upstream order. */
+  /** Fetch one page of events in the requested upstream order, merged across sources when requested. */
   async getEvents(input: EventRequest, ctx: Context, budget: RequestBudget): Promise<EventResult> {
     const result = await this.client.request(
       '/outages/events',
@@ -194,7 +522,7 @@ export class IodaService {
         ignoreMethods: input.ignoreMethods?.length ? input.ignoreMethods.join(',') : undefined,
         extendWindow: input.extendWindowSeconds,
         format: 'ioda',
-        overall: false,
+        overall: input.mergeSources ?? false,
         orderBy: input.order && eventOrderBy[input.order],
         limit: input.limit,
         page: input.page,
@@ -278,59 +606,48 @@ export class IodaService {
     };
   }
 
-  /** Fetch all series/subtypes for exactly one supported numeric source. */
+  /** Fetch all series/subtypes for one supported signal source across one or up to 50 entities. */
   async getNumericSignals(
     input: SignalRequest,
     ctx: Context,
     budget: RequestBudget,
   ): Promise<SignalResult> {
+    const codes = input.entityCodes ?? [input.entityCode];
+    const requestedCodes = new Set(codes);
+    const path = `/signals/raw/${encodeURIComponent(input.entityType)}/${codes.map(encodeURIComponent).join(',')}`;
+    const query = {
+      from: input.from,
+      until: input.until,
+      datasource: input.source,
+      maxPoints: input.maxPoints,
+    };
+    const { source } = input;
+    if (isProbingMetricSource(source)) {
+      const result = await this.client.request(
+        path,
+        query,
+        ProbingSignalResponseSchema,
+        'ioda_get_signals',
+        ctx,
+        budget,
+      );
+      const series = result.data.flat().flatMap((raw) => {
+        validateSignalSeries(raw, input, requestedCodes);
+        return unpackProbingMetricSeries(raw, source);
+      });
+      return { series, provenance: result.provenance };
+    }
     const result = await this.client.request(
-      `/signals/raw/${encodeURIComponent(input.entityType)}/${encodeURIComponent(input.entityCode)}`,
-      {
-        from: input.from,
-        until: input.until,
-        datasource: input.source,
-        maxPoints: input.maxPoints,
-      },
-      z.tuple([z.array(NumericSeriesSchema)]),
+      path,
+      query,
+      NumericSignalResponseSchema,
       'ioda_get_signals',
       ctx,
       budget,
     );
-    const series = result.data[0];
+    const series = result.data.flat();
     for (const item of series) {
-      if (
-        item.datasource !== input.source ||
-        item.entityType !== input.entityType ||
-        item.entityCode !== input.entityCode
-      ) {
-        throw iodaError(
-          JsonRpcErrorCode.SerializationError,
-          'upstream_schema',
-          'IODA returned a series outside the requested entity or source.',
-          'ioda_get_signals',
-        );
-      }
-      if (
-        item.values.length > 0 &&
-        (item.from <= 0 ||
-          item.until <= item.from ||
-          item.until - item.from !== item.values.length * item.step)
-      ) {
-        // A larger maxPoints changes the request only while it aggregates the window below the cap.
-        const aggregated =
-          input.maxPoints < MAX_POINTS &&
-          input.maxPoints * item.nativeStep < input.until - input.from;
-        throw iodaError(
-          JsonRpcErrorCode.SerializationError,
-          'upstream_schema',
-          'IODA returned inconsistent signal bucket bounds and step.',
-          'ioda_get_signals',
-          {
-            recovery: `Call ioda_get_signals with ${aggregated ? `a larger maxPoints (up to ${MAX_POINTS}) or ` : ''}a narrower window; the source bucket intervals were inconsistent.`,
-          },
-        );
-      }
+      validateSignalSeries(item, input, requestedCodes);
     }
     return { series, provenance: result.provenance };
   }
@@ -410,7 +727,7 @@ export class IodaService {
       );
     if (events?.pagination.more === 'possible')
       limitations.push(
-        `The event page may be incomplete. Call ioda_find_outages with page 1, limit ${STATUS_REQUESTS.events.limit}, the same entity and window, includeAlerts false, and extendWindowSeconds ${STATUS_REQUESTS.events.extendWindowSeconds}.`,
+        `The event page may be incomplete. Call ioda_find_outages with page 1, limit ${STATUS_REQUESTS.events.limit}, the same entity and window, order ${STATUS_REQUESTS.events.order}, includeAlerts ${STATUS_REQUESTS.events.includeAlerts}, and extendWindowSeconds ${STATUS_REQUESTS.events.extendWindowSeconds}.`,
       );
     if (alerts?.pagination.more === 'possible')
       limitations.push(

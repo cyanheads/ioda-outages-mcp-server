@@ -11,9 +11,14 @@ import { getAlerts } from '../../src/mcp-server/tools/definitions/get-alerts.too
 import { getSignals } from '../../src/mcp-server/tools/definitions/get-signals.tool.js';
 import { getStatus } from '../../src/mcp-server/tools/definitions/get-status.tool.js';
 import { summarizeOutages } from '../../src/mcp-server/tools/definitions/summarize-outages.tool.js';
-import { clampExtendWindow, ignoredMethods } from '../../src/mcp-server/tools/ioda-common.js';
+import {
+  clampExtendWindow,
+  ignoredMethods,
+  openEventsNotice,
+} from '../../src/mcp-server/tools/ioda-common.js';
 import { disposeIodaService, initIodaService } from '../../src/services/ioda/index.js';
 import captures from '../fixtures/outage-contracts.json' with { type: 'json' };
+import batchCaptures from '../fixtures/outages-status-batch.json' with { type: 'json' };
 
 const window = { from: 1792713600, until: 1792800000 };
 const calls: URL[] = [];
@@ -518,6 +523,72 @@ describe('event order', () => {
     expect(rendered(result)).toContain('time_desc');
     expect(calls).toHaveLength(0);
   });
+  it('treats blank order "" as omitted time_asc while rejecting whitespace and invalid values (#42)', async () => {
+    const ciSplit = batchCaptures['events-ci-2d-split'].slice(0, 20);
+    const ciWindow = { from: 1795305600, until: 1795478400 };
+    vi.setSystemTime(1795478400000);
+    network(() => ciSplit);
+    const omitted = parity(
+      await runToolContract(findOutages, {
+        ...ciWindow,
+        entityType: 'country',
+        entityCode: 'CI',
+      }),
+    );
+    const omittedQuery = Object.fromEntries(calls[0]?.searchParams ?? []);
+
+    calls.length = 0;
+    network(() => ciSplit);
+    const blank = parity(
+      await runToolContract(findOutages, {
+        ...ciWindow,
+        entityType: 'country',
+        entityCode: 'CI',
+        order: '',
+      } as never),
+    );
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toEqual(omittedQuery);
+    expect(calls[0]?.searchParams.get('orderBy')).toBe('time/asc');
+    expect(blank.events).toEqual(omitted.events);
+    expect(blank.applied).toEqual(omitted.applied);
+    expect(blank.pagination).toEqual(omitted.pagination);
+    expect(blank.applied).toMatchObject({ order: 'time_asc' });
+
+    for (const [raw, canonical, upstream] of [
+      ['TIME_DESC', 'time_desc', 'time/desc'],
+      [' score_desc ', 'score_desc', 'score/desc'],
+    ] as const) {
+      calls.length = 0;
+      network(() => ciSplit);
+      const repaired = parity(
+        await runToolContract(findOutages, {
+          ...ciWindow,
+          entityType: 'country',
+          entityCode: 'CI',
+          order: raw,
+        } as never),
+      );
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.searchParams.get('orderBy')).toBe(upstream);
+      expect(repaired.applied).toMatchObject({ order: canonical });
+    }
+
+    for (const bad of ['   ', 'bad']) {
+      calls.length = 0;
+      network(() => ciSplit);
+      const rejected = await runToolContract(findOutages, {
+        ...ciWindow,
+        entityType: 'country',
+        entityCode: 'CI',
+        order: bad,
+      } as never);
+      expect(rejected.isError).toBe(true);
+      expect(rejected.structuredContent).toMatchObject({
+        error: { code: JsonRpcErrorCode.InvalidParams, data: { reason: 'invalid_arguments' } },
+      });
+      expect(calls).toHaveLength(0);
+    }
+  });
 });
 
 describe('unverified related membership', () => {
@@ -778,5 +849,549 @@ describe('exclusion scan CPU growth', () => {
       expect(samples).toHaveLength(7);
       expect((samples[6] ?? 0) / Math.max(samples[0] ?? 0, 1)).toBeLessThan(256);
     }
+  });
+});
+
+describe('status newest-first limits and open-event notices (#49, #50, #51)', () => {
+  const ci24h = { from: 1795305600, until: 1795392000 };
+  const ci2d = { from: 1795305600, until: 1795478400 };
+
+  it('collects all 41 CI events newest-first and 81 alerts in 5 status calls (#49)', async () => {
+    vi.setSystemTime(ci24h.until * 1000);
+    const ciEvents = batchCaptures['events-ci-24h-desc'];
+    const ciAlerts = batchCaptures['alerts-ci-24h'];
+    network((url) =>
+      url.pathname.includes('/signals/raw/')
+        ? [[]]
+        : url.pathname.endsWith('/events')
+          ? ciEvents
+          : ciAlerts,
+    );
+    const pending = runToolContract(getStatus, {
+      entityType: 'country',
+      entityCode: 'CI',
+      lookbackHours: 24,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const data = parity(await pending);
+    expect(calls).toHaveLength(5);
+    expect(Object.fromEntries(calls[0]?.searchParams ?? [])).toEqual({
+      from: String(ci24h.from),
+      until: String(ci24h.until),
+      entityType: 'country',
+      entityCode: 'CI',
+      includeAlerts: 'false',
+      extendWindow: '1209600',
+      format: 'ioda',
+      overall: 'false',
+      orderBy: 'time/desc',
+      limit: '1000',
+      page: '0',
+    });
+    expect(Object.fromEntries(calls[1]?.searchParams ?? [])).toEqual({
+      from: String(ci24h.from),
+      until: String(ci24h.until),
+      entityType: 'country',
+      entityCode: 'CI',
+      extendWindow: '0',
+      limit: '1600',
+      page: '0',
+    });
+    expect(data.applied).toMatchObject({
+      events: {
+        limit: 1000,
+        page: 0,
+        order: 'time_desc',
+        includeAlerts: false,
+        extendWindowSeconds: 1209600,
+        format: 'ioda',
+        overall: false,
+      },
+      alerts: { limit: 1600, page: 0, extendWindowSeconds: 0 },
+      signals: { maxPoints: 2000 },
+    });
+    expect((data.events as { items: unknown[] }).items).toEqual(ciEvents);
+    expect((data.alerts as { items: unknown[] }).items).toEqual(ciAlerts);
+    expect(data.limitations).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('may be incomplete')]),
+    );
+    expect(data.notice).toBeUndefined();
+  });
+
+  it('flags 1 of 43 open CI events with singular grammar and clamped searched-to (#50)', async () => {
+    const ciSplit = batchCaptures['events-ci-2d-split'];
+    vi.setSystemTime(ci2d.until * 1000);
+    network(() => ciSplit);
+    const live = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        limit: 100,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(live.events).toEqual(ciSplit);
+    expect(live.notice).toBe(
+      '1 of 43 events on this page ends at until (1795478400), the end IODA assigns when no recovery alert is found by 1795478400. Do not report it as recovered; its score counts only up to until.',
+    );
+
+    calls.length = 0;
+    vi.setSystemTime(1798553867000);
+    network(() => ciSplit);
+    const historical = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        limit: 100,
+      }),
+    );
+    expect(historical.notice).toBe(
+      '1 of 43 events on this page ends at until (1795478400), the end IODA assigns when no recovery alert is found by 1796688000. Do not report it as recovered; its score counts only up to until.',
+    );
+  });
+
+  it('flags 5 of 8 merged country events and skips FI recovered past boundary (#50 + #51)', async () => {
+    const countries = batchCaptures['events-countries-2d-overall'];
+    vi.setSystemTime(1798553867000);
+    network(() => countries);
+    const data = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        mergeSources: true,
+        order: 'score_desc',
+        limit: 8,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.searchParams.get('overall')).toBe('true');
+    expect(calls[0]?.searchParams.get('orderBy')).toBe('score/desc');
+    expect(data.applied).toMatchObject({
+      mergeSources: true,
+      overall: true,
+      order: 'score_desc',
+      source: 'all',
+    });
+    expect(data.events).toEqual(countries);
+    expect(data.notice).toContain(
+      '5 of 8 events on this page end at until (1795478400), the end IODA assigns when no recovery alert is found by 1796688000. Do not report them as recovered; their scores count only up to until.',
+    );
+    expect(data.notice).toContain('nextPage');
+  });
+
+  it('discloses 300-second ceiling snap and singular 1 of 1 grammar on unaligned until and asOf (#50)', async () => {
+    const unaligned = 1795478417;
+    const snapped = 1795478700;
+    const openSnapped = {
+      ...batchCaptures['events-ci-2d-split'][42],
+      until: snapped,
+    };
+    const midBucketRecovered = {
+      ...batchCaptures['events-ci-2d-split'][42],
+      until: unaligned + 83,
+    };
+
+    vi.setSystemTime(unaligned * 1000);
+    network(() => [openSnapped]);
+    const eventsSingle = parity(
+      await runToolContract(findOutages, {
+        from: ci2d.from,
+        until: unaligned,
+        entityType: 'country',
+        entityCode: 'CI',
+        extendWindowSeconds: 0,
+      }),
+    );
+    expect(eventsSingle.notice).toBe(
+      '1 of 1 event on this page ends at until (1795478417, snapped to 1795478700), the end IODA assigns when no recovery alert is found by 1795478417. Do not report it as recovered; its score counts only up to until.',
+    );
+
+    calls.length = 0;
+    network(() => [midBucketRecovered]);
+    const eventsRecovered = parity(
+      await runToolContract(findOutages, {
+        from: ci2d.from,
+        until: unaligned,
+        entityType: 'country',
+        entityCode: 'CI',
+        extendWindowSeconds: 0,
+      }),
+    );
+    expect(eventsRecovered.notice).toBeUndefined();
+
+    calls.length = 0;
+    network((url) =>
+      url.pathname.includes('/signals/raw/')
+        ? [[]]
+        : url.pathname.endsWith('/events')
+          ? [openSnapped]
+          : [],
+    );
+    const statusPending = runToolContract(getStatus, {
+      entityType: 'country',
+      entityCode: 'CI',
+      lookbackHours: 6,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const statusData = parity(await statusPending);
+    expect(statusData.notice).toBe(
+      '1 of 1 returned event ends at asOf (1795478417, snapped to 1795478700), the end IODA assigns when no recovery alert is recorded by then. Recent observations can be unpublished, so this is not a current-state verdict.',
+    );
+  });
+
+  it('excludes recovered events under includeAlerts only when every (datasource, method) stream ends normal (#50 + #51)', async () => {
+    vi.setSystemTime(ci2d.until * 1000);
+    const mergedCapture = batchCaptures['events-ci-2d-overall-alerts'];
+    const mergedBothNormal = {
+      ...mergedCapture[0],
+      until: ci2d.until,
+    };
+    const mergedOneOpen = {
+      ...mergedCapture[0],
+      until: ci2d.until,
+      alerts: [
+        ...(mergedCapture[0]?.alerts?.slice(0, 3) ?? []),
+        // ping-slash24 ends critical while merit-nt ended normal
+      ],
+    };
+    const mergedSameSourceDiffMethodOpen = {
+      ...mergedCapture[0],
+      until: ci2d.until,
+      alerts: [
+        {
+          ...(mergedCapture[0]?.alerts?.[0] ?? {}),
+          time: 1795378320,
+          level: 'critical',
+          datasource: 'gtr',
+          method: 'sarima',
+        },
+        {
+          ...(mergedCapture[0]?.alerts?.[0] ?? {}),
+          time: 1795478400,
+          level: 'normal',
+          datasource: 'gtr',
+          method: 'sarima',
+        },
+        {
+          ...(mergedCapture[0]?.alerts?.[0] ?? {}),
+          time: 1795400000,
+          level: 'warning',
+          datasource: 'gtr',
+          method: 'median',
+        },
+      ],
+    };
+    const outOfOrderNormalLatest = {
+      ...mergedCapture[1],
+      until: ci2d.until,
+      alerts: [
+        { ...(mergedCapture[1]?.alerts?.[0] ?? {}), time: 1795478400, level: 'normal' },
+        { ...(mergedCapture[1]?.alerts?.[0] ?? {}), time: 1795465260, level: 'critical' },
+      ],
+    };
+    const emptyAlertsArray = {
+      ...mergedCapture[1],
+      until: ci2d.until,
+      alerts: [],
+    };
+    // Real capture row 1 has 1 critical alert and ends at 1795478400; rows 2..19 end earlier.
+    network(() => mergedCapture);
+    const realCapture = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        mergeSources: true,
+        includeAlerts: true,
+        order: 'score_desc',
+      }),
+    );
+    expect(realCapture.notice).toContain(
+      '1 of 20 events on this page ends at until (1795478400), the end IODA assigns when no recovery alert is found by 1795478400. Do not report it as recovered; its score counts only up to until.',
+    );
+
+    // Recovered multi-stream + recovered out-of-order single-stream: 0 open -> no notice.
+    calls.length = 0;
+    network(() => [mergedBothNormal, outOfOrderNormalLatest]);
+    const allRecovered = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        mergeSources: true,
+        includeAlerts: true,
+      }),
+    );
+    expect(allRecovered.notice).toBeUndefined();
+
+    // Mixed: mergedBothNormal (excluded), mergedOneOpen (counted), mergedSameSourceDiffMethodOpen (counted), emptyAlertsArray (counted) = 3 of 4.
+    calls.length = 0;
+    network(() => [
+      mergedBothNormal,
+      mergedOneOpen,
+      mergedSameSourceDiffMethodOpen,
+      emptyAlertsArray,
+    ]);
+    const mixed = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        mergeSources: true,
+        includeAlerts: true,
+      }),
+    );
+    expect(mixed.notice).toBe(
+      '3 of 4 events on this page end at until (1795478400), the end IODA assigns when no recovery alert is found by 1795478400. Do not report them as recovered; their scores count only up to until.',
+    );
+
+    // Edge cases on openEventsNotice: flapping, equal timestamps, null method, untrusted datasource key, empty list.
+    const entity = { code: 'CI', name: 'Cote D Ivoire', type: 'country' };
+    const mkAlert = (datasource: string, method: string | null, time: number, level: string) => ({
+      entity,
+      datasource,
+      method,
+      time,
+      level,
+    });
+    expect(
+      openEventsNotice([], {
+        kind: 'events',
+        until: ci2d.until,
+        extendWindowSeconds: 0,
+        now: ci2d.until * 1000,
+      }),
+    ).toBeUndefined();
+    // Flapping stream (critical -> normal -> critical) stays counted.
+    expect(
+      openEventsNotice(
+        [
+          {
+            entity,
+            from: ci2d.from,
+            until: ci2d.until,
+            score: 10,
+            alerts: [
+              mkAlert('bgp', 'median', 1795400000, 'critical'),
+              mkAlert('bgp', 'median', 1795410000, 'normal'),
+              mkAlert('bgp', 'median', 1795420000, 'critical'),
+            ],
+          },
+        ],
+        { kind: 'events', until: ci2d.until, extendWindowSeconds: 0, now: ci2d.until * 1000 },
+      ),
+    ).toContain('1 of 1 event on this page ends');
+    // Same-timestamp tie breaks to later alert; prototype-like datasource keys stay isolated in Map.
+    expect(
+      openEventsNotice(
+        [
+          {
+            entity,
+            from: ci2d.from,
+            until: ci2d.until,
+            score: 10,
+            alerts: [
+              mkAlert('__proto__', null, 1795478400, 'critical'),
+              mkAlert('__proto__', null, 1795478400, 'normal'),
+              mkAlert('constructor', null, 1795478400, 'normal'),
+            ],
+          },
+        ],
+        { kind: 'events', until: ci2d.until, extendWindowSeconds: 0, now: ci2d.until * 1000 },
+      ),
+    ).toBeUndefined();
+    expect(
+      openEventsNotice(
+        [
+          {
+            entity,
+            from: ci2d.from,
+            until: ci2d.until,
+            score: 10,
+            alerts: [
+              mkAlert('bgp', null, 1795478400, 'normal'),
+              mkAlert('bgp', null, 1795478400, 'critical'),
+            ],
+          },
+        ],
+        { kind: 'events', until: ci2d.until, extendWindowSeconds: 0, now: ci2d.until * 1000 },
+      ),
+    ).toContain('1 of 1 event on this page ends');
+    // Literal unaligned boundary match without snapped rows omits "snapped to".
+    expect(
+      openEventsNotice([{ entity, from: ci2d.from, until: 1795478417, score: 10 }], {
+        kind: 'status',
+        asOf: 1795478417,
+      }),
+    ).toBe(
+      '1 of 1 returned event ends at asOf (1795478417), the end IODA assigns when no recovery alert is recorded by then. Recent observations can be unpublished, so this is not a current-state verdict.',
+    );
+  });
+
+  it('composes status open-event notice with lookback clamp and partial failure, and omits it when events fail (#49 + #50)', async () => {
+    vi.setSystemTime(ci2d.until * 1000);
+    const openRow = batchCaptures['events-ci-2d-split'][42];
+    const closedRow = batchCaptures['events-ci-2d-split'][40];
+    disposeIodaService();
+    initIodaService({
+      fetch: (async (input) => {
+        const url = new URL(String(input));
+        calls.push(url);
+        if (url.searchParams.get('datasource') === 'bgp') return new Response('', { status: 422 });
+        return Response.json({
+          error: null,
+          data: url.pathname.includes('/signals/raw/')
+            ? [[]]
+            : url.pathname.endsWith('/events')
+              ? [openRow, closedRow]
+              : [],
+        });
+      }) as typeof fetch,
+    });
+    const pending = runToolContract(getStatus, {
+      entityType: 'country',
+      entityCode: 'CI',
+      lookbackHours: 25,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const data = parity(await pending);
+    expect(data.notice).toBe(
+      `lookbackHours 25 exceeds the cap of 24; served 24. For the uncovered earlier window, call ioda_find_outages, ioda_get_alerts, or ioda_get_signals (once per source) with the same entityType and entityCode, from ${ci2d.until - 90000} and until ${ci2d.until - 86400}. Evidence is incomplete. Follow each failed component recovery with its standalone tool; missing evidence does not establish healthy connectivity. 1 of 2 returned events ends at asOf (${ci2d.until}), the end IODA assigns when no recovery alert is recorded by then. Recent observations can be unpublished, so this is not a current-state verdict.`,
+    );
+
+    calls.length = 0;
+    disposeIodaService();
+    initIodaService({
+      fetch: (async (input) => {
+        const url = new URL(String(input));
+        calls.push(url);
+        if (url.pathname.endsWith('/events')) return new Response('', { status: 422 });
+        return Response.json({
+          error: null,
+          data: url.pathname.includes('/signals/raw/') ? [[]] : [],
+        });
+      }) as typeof fetch,
+    });
+    const failedEvents = runToolContract(getStatus, {
+      entityType: 'country',
+      entityCode: 'CI',
+      lookbackHours: 6,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const failedData = parity(await failedEvents);
+    expect(failedData.notice).toBe(
+      'Evidence is incomplete. Follow each failed component recovery with its standalone tool; missing evidence does not establish healthy connectivity.',
+    );
+    expect(failedData.notice).not.toContain('returned event');
+  });
+
+  it('rejects mergeSources true with nonblank source before HTTP and accepts blank source (#51)', async () => {
+    vi.setSystemTime(ci2d.until * 1000);
+    for (const source of ['bgp', ' MERIT-NT ']) {
+      calls.length = 0;
+      network(() => []);
+      const result = await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCode: 'CI',
+        mergeSources: true,
+        source,
+      });
+      expect(calls).toHaveLength(0);
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: {
+          code: JsonRpcErrorCode.ValidationError,
+          data: {
+            reason: 'conflicting_merge_source',
+            recovery: { hint: expect.stringContaining('ignoreMethods') },
+          },
+        },
+      });
+      expect(rendered(result)).toContain('conflicting_merge_source');
+      expect(rendered(result)).toContain('mergeSources false');
+    }
+
+    for (const source of ['', '   ']) {
+      calls.length = 0;
+      network(() => batchCaptures['events-countries-2d-overall'].slice(0, 1));
+      const data = parity(
+        await runToolContract(findOutages, {
+          ...ci2d,
+          entityType: 'country',
+          entityCode: 'CI',
+          mergeSources: true,
+          source,
+        }),
+      );
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.searchParams.get('overall')).toBe('true');
+      expect(calls[0]?.searchParams.has('datasource')).toBe(false);
+      expect(data.applied).toMatchObject({
+        source: 'all',
+        mergeSources: true,
+        overall: true,
+      });
+    }
+  });
+
+  it('propagates mergeSources (never overall) in relatedMembershipNotice and supports ignoreMethods + entityCodes (#51)', async () => {
+    vi.setSystemTime(ci2d.until * 1000);
+    const countries = batchCaptures['events-countries-2d-overall'].slice(0, 2);
+    network(() => countries);
+    const scoped = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'region',
+        relatedToType: 'country',
+        relatedToCode: 'CI',
+        mergeSources: true,
+        order: 'score_desc',
+        ignoreMethods: ['gtr.*'],
+        limit: 10,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.searchParams.get('overall')).toBe('true');
+    expect(calls[0]?.searchParams.get('ignoreMethods')).toBe('gtr.*');
+    expect(scoped.notice).toContain('Membership coverage is unverified');
+    expect(scoped.notice).toContain('"mergeSources":true');
+    expect(scoped.notice).not.toContain('"overall"');
+
+    calls.length = 0;
+    network(() => countries);
+    const selected = parity(
+      await runToolContract(findOutages, {
+        ...ci2d,
+        entityType: 'country',
+        entityCodes: ['ci', 'fi'],
+        mergeSources: true,
+        order: 'score_desc',
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.searchParams.get('overall')).toBe('true');
+    expect(calls[0]?.searchParams.get('entityCode')).toBe('CI,FI');
+    expect(selected.applied).toMatchObject({
+      entityCodes: ['CI', 'FI'],
+      mergeSources: true,
+      overall: true,
+    });
+  });
+
+  it('documents mergeSources across find_outages and summarize_outages (#51)', () => {
+    const schema = z.toJSONSchema(findOutages.input, { io: 'input' });
+    expect(schema.properties?.mergeSources).toMatchObject({
+      type: 'boolean',
+      default: false,
+    });
+    expect(schema.required).not.toContain('mergeSources');
+    expect(findOutages.description).toContain('mergeSources');
+    expect(findOutages.description).toContain('overall');
+    expect(findOutages.description).toContain('merit-nt');
+    expect(findOutages.description).toContain('includeAlerts');
+    expect(summarizeOutages.description).toContain('mergeSources');
   });
 });

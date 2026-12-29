@@ -1,0 +1,579 @@
+{
+  "metadata": {
+    "requestTime": "2026-12-29T14:17:05+00:00",
+    "responseTime": "2026-12-29T14:17:05+00:00"
+  },
+  "copyright": "This data is Copyright (c) 2021-2026 Georgia Tech Research Corporation. All Rights Reserved.",
+  "countries": [
+    {
+      "code": "CD",
+      "name": "Democratic Republic Of The Congo",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.CD"
+      }
+    },
+    {
+      "code": "CG",
+      "name": "Congo",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.CG"
+      }
+    },
+    {
+      "code": "AS",
+      "name": "American Samoa",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.OC.AS"
+      }
+    },
+    {
+      "code": "WS",
+      "name": "Samoa",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.OC.WS"
+      }
+    },
+    {
+      "code": "GS",
+      "name": "South Georgia / South Sandwich Isl",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.GS"
+      }
+    },
+    {
+      "code": "GE",
+      "name": "Georgia",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.GE"
+      }
+    },
+    {
+      "code": "CI",
+      "name": "Cote D Ivoire",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.CI"
+      }
+    },
+    {
+      "code": "VN",
+      "name": "Viet Nam",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.VN"
+      }
+    },
+    {
+      "code": "BA",
+      "name": "Bosnia And Herzegovina",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.BA"
+      }
+    },
+    {
+      "code": "TT",
+      "name": "Trinidad And Tobago",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.TT"
+      }
+    },
+    {
+      "code": "RE",
+      "name": "Reunion",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.RE"
+      }
+    },
+    {
+      "code": "ST",
+      "name": "Sao Tome And Principe",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.ST"
+      }
+    },
+    {
+      "code": "CW",
+      "name": "Curacao",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.CW"
+      }
+    },
+    {
+      "code": "PM",
+      "name": "St. Pierre And Miquelon",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.PM"
+      }
+    },
+    {
+      "code": "SH",
+      "name": "Saint Helena, Ascension and Tristan da Cunha",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.SH"
+      }
+    },
+    {
+      "code": "TR",
+      "name": "Turkey",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.TR"
+      }
+    },
+    {
+      "code": "IR",
+      "name": "Iran (Islamic Republic Of)",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR"
+      }
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.US"
+      }
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.DE"
+      }
+    },
+    {
+      "code": "GW",
+      "name": "Guinea-Bissau",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.GW"
+      }
+    },
+    {
+      "code": "UA",
+      "name": "Ukraine",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.UA"
+      }
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "type": "country",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.GB"
+      }
+    }
+  ],
+  "regions": [
+    {
+      "code": "4495",
+      "name": "Bolívar",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.VE.4495",
+        "country_code": "VE",
+        "country_name": "Venezuela",
+        "ne_region_id": "39"
+      }
+    },
+    {
+      "code": "743",
+      "name": "Bolívar",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.CO.743",
+        "country_code": "CO",
+        "country_name": "Colombia",
+        "ne_region_id": "1413"
+      }
+    },
+    {
+      "code": "951",
+      "name": "Bolivar",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.EC.951",
+        "country_code": "EC",
+        "country_name": "Ecuador",
+        "ne_region_id": "1277"
+      }
+    },
+    {
+      "code": "3561",
+      "name": "South Georgia and the South Sandwich Islands",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.GS.3561",
+        "country_code": "GS",
+        "country_name": "South Georgia / South Sandwich Isl"
+      }
+    },
+    {
+      "code": "4859",
+      "name": "Unknown Region in Georgia",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.GE.4859",
+        "country_code": "GE",
+        "country_name": "Georgia"
+      }
+    },
+    {
+      "code": "4438",
+      "name": "Georgia",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.US.4438",
+        "country_code": "US",
+        "country_name": "United States",
+        "ne_region_id": "3543"
+      }
+    },
+    {
+      "code": "581",
+      "name": "Québec",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.NA.CA.581",
+        "country_code": "CA",
+        "country_name": "Canada",
+        "ne_region_id": "683"
+      }
+    },
+    {
+      "code": "478",
+      "name": "São Paulo",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.SA.BR.478",
+        "country_code": "BR",
+        "country_name": "Brazil",
+        "ne_region_id": "1311"
+      }
+    },
+    {
+      "code": "2684",
+      "name": "Mellieħa",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.MT.2684",
+        "country_code": "MT",
+        "country_name": "Malta",
+        "ne_region_id": "5925"
+      }
+    },
+    {
+      "code": "3296",
+      "name": "Łódź",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.PL.3296",
+        "country_code": "PL",
+        "country_name": "Poland",
+        "ne_region_id": "3147"
+      }
+    },
+    {
+      "code": "4555",
+      "name": "Đà Nẵng",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.VN.4555",
+        "country_code": "VN",
+        "country_name": "Viet Nam",
+        "ne_region_id": "491"
+      }
+    },
+    {
+      "code": "191",
+      "name": "Gəncə",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.AZ.191",
+        "country_code": "AZ",
+        "country_name": "Azerbaijan",
+        "ne_region_id": "1679"
+      }
+    },
+    {
+      "code": "3001",
+      "name": "Møre og Romsdal",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.NO.3001",
+        "country_code": "NO",
+        "country_name": "Norway",
+        "ne_region_id": "910"
+      }
+    },
+    {
+      "code": "201",
+      "name": "Bakı",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.AZ.201",
+        "country_code": "AZ",
+        "country_name": "Azerbaijan",
+        "ne_region_id": "1689"
+      }
+    },
+    {
+      "code": "217",
+      "name": "İsmayıllı",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.AZ.217",
+        "country_code": "AZ",
+        "country_name": "Azerbaijan",
+        "ne_region_id": "1705"
+      }
+    },
+    {
+      "code": "1878",
+      "name": "Höfuðborgarsvæði",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.IS.1878",
+        "country_code": "IS",
+        "country_name": "Iceland",
+        "ne_region_id": "709"
+      }
+    },
+    {
+      "code": "2116",
+      "name": "Kâmpóng Spœ",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.KH.2116",
+        "country_code": "KH",
+        "country_name": "Cambodia",
+        "ne_region_id": "1787"
+      }
+    },
+    {
+      "code": "1797",
+      "name": "Dún Laoghaire–Rathdown",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.IE.1797",
+        "country_code": "IE",
+        "country_name": "Ireland",
+        "ne_region_id": "5576"
+      }
+    },
+    {
+      "code": "3510",
+      "name": "`Asir",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.SA.3510",
+        "country_code": "SA",
+        "country_name": "Saudi Arabia",
+        "ne_region_id": "886"
+      }
+    },
+    {
+      "code": "972",
+      "name": "Al Isma`iliyah",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AF.EG.972",
+        "country_code": "EG",
+        "country_name": "Egypt",
+        "ne_region_id": "1531"
+      }
+    },
+    {
+      "code": "2685",
+      "name": "St. Paul's Bay",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.MT.2685",
+        "country_code": "MT",
+        "country_name": "Malta",
+        "ne_region_id": "5926"
+      }
+    },
+    {
+      "code": "1198",
+      "name": "Seine-Saint-Denis",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.EU.FR.1198",
+        "country_code": "FR",
+        "country_name": "France",
+        "ne_region_id": "5344"
+      }
+    },
+    {
+      "code": "159",
+      "name": "Iles Eparses de l'ocean Indien",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AN.TF.159",
+        "country_code": "TF",
+        "country_name": "French Southern Territories",
+        "ne_region_id": "5919"
+      }
+    },
+    {
+      "code": "4561",
+      "name": "Ð?ng Tháp",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.VN.4561",
+        "country_code": "VN",
+        "country_name": "Viet Nam",
+        "ne_region_id": "500"
+      }
+    }
+  ],
+  "regionsIr": [
+    {
+      "code": "1821",
+      "name": "[Invalid Region (1821)]",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1821",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)"
+      }
+    },
+    {
+      "code": "1822",
+      "name": "Kohgiluyeh and Buyer Ahmad",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1822",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)",
+        "ne_region_id": "3209"
+      }
+    },
+    {
+      "code": "1824",
+      "name": "Esfahan",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1824",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)",
+        "ne_region_id": "3211"
+      }
+    },
+    {
+      "code": "1829",
+      "name": "Tehran",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1829",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)",
+        "ne_region_id": "3216"
+      }
+    },
+    {
+      "code": "1831",
+      "name": "Chahar Mahall and Bakhtiari",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1831",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)",
+        "ne_region_id": "3218"
+      }
+    },
+    {
+      "code": "1850",
+      "name": "Sistan and Baluchestan",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.1850",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)",
+        "ne_region_id": "3247"
+      }
+    },
+    {
+      "code": "4800",
+      "name": "Unknown Region in Iran (Islamic Republic Of)",
+      "type": "region",
+      "subnames": [],
+      "attrs": {
+        "fqid": "geo.netacuity.AS.IR.4800",
+        "country_code": "IR",
+        "country_name": "Iran (Islamic Republic Of)"
+      }
+    }
+  ]
+}

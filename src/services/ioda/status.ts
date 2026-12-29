@@ -27,6 +27,8 @@ export const STATUS_PUBLICATION_ALLOWANCES = {
 export const PUBLICATION_ALLOWANCES = {
   ...STATUS_PUBLICATION_ALLOWANCES,
   gtr: 10800,
+  'ping-slash24-loss': 1800,
+  'ping-slash24-latency': 1800,
 } as const satisfies Record<SignalSource, number>;
 
 /** Summarize completed buckets without inferring replacement intervals or health. */

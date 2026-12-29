@@ -1,0 +1,3854 @@
+{
+  "events-ci-24h-asc": [
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795325040,
+      "score": 6387.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795325100,
+      "until": 1795325940,
+      "score": 1108.3333333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795326120,
+      "until": 1795327680,
+      "score": 2166.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795328340,
+      "until": 1795328700,
+      "score": 525,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329060,
+      "until": 1795329600,
+      "score": 787.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329900,
+      "until": 1795331760,
+      "score": 2454.1666666666665,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795331820,
+      "until": 1795332900,
+      "score": 1649.9999999999998,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795333080,
+      "until": 1795335780,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795335840,
+      "until": 1795338540,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795338600,
+      "until": 1795339560,
+      "score": 1333.3333333333335,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795339980,
+      "until": 1795341000,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341180,
+      "until": 1795341660,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341720,
+      "until": 1795343220,
+      "score": 2187.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795343280,
+      "until": 1795343760,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344480,
+      "until": 1795344840,
+      "score": 474.99999999999994,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344900,
+      "until": 1795345560,
+      "score": 916.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795345980,
+      "until": 1795347720,
+      "score": 2416.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795348260,
+      "until": 1795349460,
+      "score": 1750,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795349520,
+      "until": 1795350300,
+      "score": 1137.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795350360,
+      "until": 1795350780,
+      "score": 612.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    }
+  ],
+  "events-ci-24h-desc": [
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795378320,
+      "until": 1795465200,
+      "score": 120666.66666666669,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795377240,
+      "until": 1795378260,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795376700,
+      "until": 1795377180,
+      "score": 700,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795376100,
+      "until": 1795376640,
+      "score": 712.4999999999999,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795374780,
+      "until": 1795375800,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795373160,
+      "until": 1795374540,
+      "score": 1916.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795372560,
+      "until": 1795373100,
+      "score": 824.9999999999999,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795370280,
+      "until": 1795372380,
+      "score": 2770.833333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795368480,
+      "until": 1795369260,
+      "score": 1083.3333333333335,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795367280,
+      "until": 1795368420,
+      "score": 1504.1666666666665,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795365600,
+      "until": 1795367220,
+      "score": 2362.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795362480,
+      "until": 1795365240,
+      "score": 4408.333333333334,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795361040,
+      "until": 1795362420,
+      "score": 2108.333333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795359360,
+      "until": 1795360980,
+      "score": 2362.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795358760,
+      "until": 1795359300,
+      "score": 750.0000000000001,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795358340,
+      "until": 1795358700,
+      "score": 550,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795356120,
+      "until": 1795356480,
+      "score": 500.00000000000006,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795354800,
+      "until": 1795355640,
+      "score": 1166.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795353060,
+      "until": 1795353780,
+      "score": 1050,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795351860,
+      "until": 1795353000,
+      "score": 1662.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795350840,
+      "until": 1795351200,
+      "score": 474.99999999999994,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795350360,
+      "until": 1795350780,
+      "score": 612.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795349520,
+      "until": 1795350300,
+      "score": 1137.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795348260,
+      "until": 1795349460,
+      "score": 1750,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795345980,
+      "until": 1795347720,
+      "score": 2416.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344900,
+      "until": 1795345560,
+      "score": 916.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344480,
+      "until": 1795344840,
+      "score": 474.99999999999994,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795343280,
+      "until": 1795343760,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341720,
+      "until": 1795343220,
+      "score": 2187.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341180,
+      "until": 1795341660,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795339980,
+      "until": 1795341000,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795338600,
+      "until": 1795339560,
+      "score": 1333.3333333333335,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795335840,
+      "until": 1795338540,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795333080,
+      "until": 1795335780,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795331820,
+      "until": 1795332900,
+      "score": 1649.9999999999998,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329900,
+      "until": 1795331760,
+      "score": 2454.1666666666665,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329060,
+      "until": 1795329600,
+      "score": 787.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795328340,
+      "until": 1795328700,
+      "score": 525,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795326120,
+      "until": 1795327680,
+      "score": 2166.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795325100,
+      "until": 1795325940,
+      "score": 1108.3333333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795325040,
+      "score": 6387.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    }
+  ],
+  "alerts-ci-24h": [
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795320660,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795325040,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795325100,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795325940,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795326120,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795327680,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795328340,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795328700,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795329060,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795329600,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795329900,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795331760,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795331820,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 2,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795332900,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795333080,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795335780,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795335840,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795338540,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795338600,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795339560,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795339980,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795341000,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795341180,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795341660,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795341720,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795343220,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795343280,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795343760,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795344480,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795344840,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795344900,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795345560,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795345980,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795347720,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795348260,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795349460,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795349520,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795350300,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795350360,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795350780,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795350840,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795351200,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795351860,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795353000,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795353060,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795353780,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795354800,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795355640,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795356120,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795356480,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795358340,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 2,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795358700,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795358760,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795359300,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795359360,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795360980,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795361040,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 2,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795362420,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795362480,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 1,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795365240,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795365600,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795367220,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795367280,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795368420,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795368480,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795369260,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795370280,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795372380,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795372560,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 2,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795373100,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795373160,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795374540,
+      "level": "normal",
+      "condition": "normal",
+      "value": 7,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795374780,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795375800,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795376100,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 5,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795376640,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795376700,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 3,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795377180,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795377240,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795378260,
+      "level": "normal",
+      "condition": "normal",
+      "value": 6,
+      "historyValue": 24,
+      "method": "median"
+    },
+    {
+      "datasource": "merit-nt",
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "time": 1795378320,
+      "level": "critical",
+      "condition": "< 0.25",
+      "value": 4,
+      "historyValue": 24,
+      "method": "median"
+    }
+  ],
+  "events-ci-2d-split": [
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795325040,
+      "score": 6387.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795325100,
+      "until": 1795325940,
+      "score": 1108.3333333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795326120,
+      "until": 1795327680,
+      "score": 2166.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795328340,
+      "until": 1795328700,
+      "score": 525,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329060,
+      "until": 1795329600,
+      "score": 787.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329900,
+      "until": 1795331760,
+      "score": 2454.1666666666665,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795331820,
+      "until": 1795332900,
+      "score": 1649.9999999999998,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795333080,
+      "until": 1795335780,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795335840,
+      "until": 1795338540,
+      "score": 3937.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795338600,
+      "until": 1795339560,
+      "score": 1333.3333333333335,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795339980,
+      "until": 1795341000,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341180,
+      "until": 1795341660,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341720,
+      "until": 1795343220,
+      "score": 2187.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795343280,
+      "until": 1795343760,
+      "score": 666.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344480,
+      "until": 1795344840,
+      "score": 474.99999999999994,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795344900,
+      "until": 1795345560,
+      "score": 916.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795345980,
+      "until": 1795347720,
+      "score": 2416.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795348260,
+      "until": 1795349460,
+      "score": 1750,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795349520,
+      "until": 1795350300,
+      "score": 1137.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795350360,
+      "until": 1795350780,
+      "score": 612.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795350840,
+      "until": 1795351200,
+      "score": 474.99999999999994,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795351860,
+      "until": 1795353000,
+      "score": 1662.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795353060,
+      "until": 1795353780,
+      "score": 1050,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795354800,
+      "until": 1795355640,
+      "score": 1166.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795356120,
+      "until": 1795356480,
+      "score": 500.00000000000006,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795358340,
+      "until": 1795358700,
+      "score": 550,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795358760,
+      "until": 1795359300,
+      "score": 750.0000000000001,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795359360,
+      "until": 1795360980,
+      "score": 2362.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795361040,
+      "until": 1795362420,
+      "score": 2108.333333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795362480,
+      "until": 1795365240,
+      "score": 4408.333333333334,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795365600,
+      "until": 1795367220,
+      "score": 2362.5,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795367280,
+      "until": 1795368420,
+      "score": 1504.1666666666665,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795368480,
+      "until": 1795369260,
+      "score": 1083.3333333333335,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795370280,
+      "until": 1795372380,
+      "score": 2770.833333333333,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795372560,
+      "until": 1795373100,
+      "score": 824.9999999999999,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795373160,
+      "until": 1795374540,
+      "score": 1916.666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795374780,
+      "until": 1795375800,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795376100,
+      "until": 1795376640,
+      "score": 712.4999999999999,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795376700,
+      "until": 1795377180,
+      "score": 700,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795377240,
+      "until": 1795378260,
+      "score": 1416.6666666666667,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795378320,
+      "until": 1795465200,
+      "score": 120666.66666666669,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795448400,
+      "until": 1795458600,
+      "score": 4336.4140480591495,
+      "datasource": "ping-slash24",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795465260,
+      "until": 1795478400,
+      "score": 20074.999999999996,
+      "datasource": "merit-nt",
+      "method": "median"
+    }
+  ],
+  "events-ci-2d-overall-alerts": [
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795378320,
+      "until": 1795465200,
+      "score": 523260628.4658041,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795378320,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 4,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795465200,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "ping-slash24",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795448400,
+          "level": "critical",
+          "condition": "< 0.8",
+          "value": 403,
+          "historyValue": 541,
+          "method": "median"
+        },
+        {
+          "datasource": "ping-slash24",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795458600,
+          "level": "normal",
+          "condition": "normal",
+          "value": 438,
+          "historyValue": 541,
+          "method": "median"
+        }
+      ],
+      "datasource": "overall",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795465260,
+      "until": 1795478400,
+      "score": 20074.999999999996,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795465260,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 2,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795325040,
+      "score": 6387.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795320660,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795325040,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795362480,
+      "until": 1795365240,
+      "score": 4408.333333333334,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795362480,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 1,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795365240,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795335840,
+      "until": 1795338540,
+      "score": 3937.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795335840,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795338540,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795333080,
+      "until": 1795335780,
+      "score": 3937.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795333080,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795335780,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795370280,
+      "until": 1795372380,
+      "score": 2770.833333333333,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795370280,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 5,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795372380,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795329900,
+      "until": 1795331760,
+      "score": 2454.1666666666665,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795329900,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 5,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795331760,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795345980,
+      "until": 1795347720,
+      "score": 2416.666666666667,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795345980,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 4,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795347720,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795365600,
+      "until": 1795367220,
+      "score": 2362.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795365600,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795367220,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795359360,
+      "until": 1795360980,
+      "score": 2362.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795359360,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795360980,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795341720,
+      "until": 1795343220,
+      "score": 2187.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795341720,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795343220,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795326120,
+      "until": 1795327680,
+      "score": 2166.666666666667,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795326120,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 4,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795327680,
+          "level": "normal",
+          "condition": "normal",
+          "value": 7,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795361040,
+      "until": 1795362420,
+      "score": 2108.333333333333,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795361040,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 2,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795362420,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795373160,
+      "until": 1795374540,
+      "score": 1916.666666666667,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795373160,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 4,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795374540,
+          "level": "normal",
+          "condition": "normal",
+          "value": 7,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795348260,
+      "until": 1795349460,
+      "score": 1750,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795348260,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795349460,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795351860,
+      "until": 1795353000,
+      "score": 1662.5,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795351860,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 3,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795353000,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795331820,
+      "until": 1795332900,
+      "score": 1649.9999999999998,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795331820,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 2,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795332900,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795367280,
+      "until": 1795368420,
+      "score": 1504.1666666666665,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795367280,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 5,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795368420,
+          "level": "normal",
+          "condition": "normal",
+          "value": 7,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795377240,
+      "until": 1795378260,
+      "score": 1416.6666666666667,
+      "alerts": [
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795377240,
+          "level": "critical",
+          "condition": "< 0.25",
+          "value": 4,
+          "historyValue": 24,
+          "method": "median"
+        },
+        {
+          "datasource": "merit-nt",
+          "entity": {
+            "code": "CI",
+            "name": "Cote D Ivoire",
+            "type": "country",
+            "subnames": [],
+            "attrs": {}
+          },
+          "time": 1795378260,
+          "level": "normal",
+          "condition": "normal",
+          "value": 6,
+          "historyValue": 24,
+          "method": "median"
+        }
+      ],
+      "datasource": "merit-nt",
+      "method": "median"
+    }
+  ],
+  "events-countries-2d-overall": [
+    {
+      "entity": {
+        "code": "CI",
+        "name": "Cote D Ivoire",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795378320,
+      "until": 1795465200,
+      "score": 523260628.4658041,
+      "datasource": "overall",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "FI",
+        "name": "Finland",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795073400,
+      "until": 1796337000,
+      "score": 541226.2693806312,
+      "datasource": "gtr",
+      "method": "sarima"
+    },
+    {
+      "entity": {
+        "code": "NL",
+        "name": "Netherlands",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795478400,
+      "score": 246123.34834834837,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "SE",
+        "name": "Sweden",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795478400,
+      "score": 245754.34782608697,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "RU",
+        "name": "Russian Federation",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795478400,
+      "score": 239306.41025641025,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "SG",
+        "name": "Singapore",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795478400,
+      "score": 233900.1808318264,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "GE",
+        "name": "Georgia",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795398540,
+      "until": 1795478400,
+      "score": 105987.03703703704,
+      "datasource": "merit-nt",
+      "method": "median"
+    },
+    {
+      "entity": {
+        "code": "AZ",
+        "name": "Azerbaijan",
+        "type": "country",
+        "subnames": [],
+        "attrs": {}
+      },
+      "from": 1795320660,
+      "until": 1795374780,
+      "score": 88150,
+      "datasource": "merit-nt",
+      "method": "median"
+    }
+  ]
+}

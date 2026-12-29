@@ -56,7 +56,7 @@ const Output = z.object({
 });
 export const searchEntities = tool('ioda_search_entities', {
   description:
-    'Resolve country, region, autonomous-system, or geoasn (one ASN within a region or country) names and codes for outage investigations. Choose entityType and either query or entityCode; omit both to list the type. An exact entityCode lookup ends on page 0. Countries use two letters, regions numeric IODA codes, ASNs decimal digits (AS prefix accepted with optional whitespace), geoasns an ASN and a region or country code (40934-576, 59962-IR). Add relatedToType and relatedToCode to list entityType entities within one country, region, ASN, or geoasn, such as the regions or networks of a country; a scope combines with query. Region results can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. Metadata does not establish measurement coverage. Pages are zero-based; keep limit fixed when continuing.',
+    'Resolve country, region, autonomous-system, or geoasn (one ASN within a region or country) names and codes for outage investigations. Choose entityType and either query or entityCode; omit both to list the type. Country and region queries fold accents, spacing, periods, dashes, apostrophes, and &/and locally with exact matches first; asn and geoasn queries match literally against IODA names. An exact entityCode lookup ends on page 0. Countries use ISO 3166-1 two-letter codes, regions numeric IODA codes, ASNs decimal digits (AS prefix accepted with optional whitespace), geoasns an ASN and a region or country code (40934-576, 59962-IR). Add relatedToType and relatedToCode to list entityType entities within one country, region, ASN, or geoasn, such as the regions or networks of a country; a scope combines with query. Region results can include IODA geolocation catch-alls named [Invalid Region (N)] or Unknown Region in <country>, which are not provinces or states; a notice names them. Metadata does not establish measurement coverage. Pages are zero-based; keep limit fixed when continuing.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
   input: z.object({
     entityType: entityInputs.entityType,
@@ -169,7 +169,9 @@ export const searchEntities = tool('ioda_search_entities', {
           : emptyPageNotice('ioda_search_entities');
       } else if (query) {
         emptyNotice =
-          'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.';
+          type === 'country'
+            ? `No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type. If the country uses another name or spelling in IODA, pass its ISO 3166-1 two-letter code as entityCode (for example US, IR, or CI) without query${scope ? ' or a relatedTo scope' : ''}.`
+            : 'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.';
       } else if (filter.entityCode) {
         emptyNotice = `IODA lists no ${type} with entityCode ${filter.entityCode}. Call ioda_search_entities with entityType ${type} and the name as query to find its code.`;
       } else {

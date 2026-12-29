@@ -1,0 +1,764 @@
+{
+  "issue-52/asn-multi-bgp": [
+    [
+      {
+        "entityType": "asn",
+        "entityCode": "29571",
+        "entityName": "AS29571 (ORANGE-COTE-IVOIRE)",
+        "entityFqid": "asn.29571",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 300,
+        "values": [
+          1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125,
+          1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125, 1125
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "asn",
+        "entityCode": "37190",
+        "entityName": "AS37190 (ATLANTIQUE-TELECOM-CI)",
+        "entityFqid": "asn.37190",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 300,
+        "values": [
+          36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36,
+          36, 36
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "asn",
+        "entityCode": "36924",
+        "entityName": "AS36924 (GVA-Canalbox)",
+        "entityFqid": "asn.36924",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 300,
+        "values": [
+          883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883, 883,
+          883, 883, 883, 883, 883, 883
+        ]
+      }
+    ]
+  ],
+  "issue-52/region-multi-bgp": [
+    [
+      {
+        "entityType": "region",
+        "entityCode": "581",
+        "entityName": "Québec",
+        "entityFqid": "geo.provider.NA.CA.581",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795377600,
+        "step": 900,
+        "nativeStep": 300,
+        "values": [
+          59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610,
+          59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610, 59610
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "region",
+        "entityCode": "1829",
+        "entityName": "Tehran",
+        "entityFqid": "geo.provider.AS.IR.1829",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795377600,
+        "step": 900,
+        "nativeStep": 300,
+        "values": [
+          23814, 23814, 23814, 23813, 23812, 23812, 23812, 23811.666666666668, 23812, 23812, 23812,
+          23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812, 23812
+        ]
+      }
+    ]
+  ],
+  "issue-52/geoasn-multi-bgp": [
+    [
+      {
+        "entityType": "geoasn",
+        "entityCode": "29571-CI",
+        "entityName": "ORANGE-COTE-IVOIRE -- Cote D Ivoire",
+        "entityFqid": "geoasn.29571-CI",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795377600,
+        "step": 900,
+        "nativeStep": 300,
+        "values": [
+          1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113,
+          1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113, 1113
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "geoasn",
+        "entityCode": "36924-CI",
+        "entityName": "GVA-Canalbox -- Cote D Ivoire",
+        "entityFqid": "geoasn.36924-CI",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795377600,
+        "step": 900,
+        "nativeStep": 300,
+        "values": [
+          220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220,
+          220, 220, 220, 220, 220, 220
+        ]
+      }
+    ]
+  ],
+  "issue-52/country-ci-us-gtr": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "CI",
+        "entityName": "Cote D Ivoire",
+        "entityFqid": "geo.provider.AF.CI",
+        "datasource": "gtr",
+        "subtype": "WEB_SEARCH",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 1800,
+        "values": [
+          2426835937, 1317998905.75, 1047815846, 1778122473.5, 2476802369.25, 2732347551.75,
+          2814371249.75, 2924222291.25, 2573162994.25, 2890582213.25, 3512593072.5, 3424405755,
+          2109493202.75, 1135212447.5, 1052234817.25, 1806415260, 2513682864.25, 2696709270.5,
+          2546440260.25, 2307947447.5, 1539896588, 2008113085.5, 2825470728.75, 2987157734.25
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "country",
+        "entityCode": "US",
+        "entityName": "United States",
+        "entityFqid": "geo.provider.NA.US",
+        "datasource": "gtr",
+        "subtype": "WEB_SEARCH",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 1800,
+        "values": [
+          2934924192.25, 2850820520.5, 2509419426.5, 1929874166.25, 1452648359, 1228666353.75,
+          1326865208, 1588060142.75, 1862292004.75, 2154624036, 2449985598.5, 2794206431.75,
+          2996882890, 2873485754.75, 2423922030.75, 1755581301.75, 1381076093, 1265266978.5,
+          1447775924, 1831791067.25, 2106759088, 2312411405.75, 2482544634.75, 2755850910.75
+        ]
+      }
+    ]
+  ],
+  "issue-52/country-ci-zz-bgp": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "CI",
+        "entityName": "Cote D Ivoire",
+        "entityFqid": "geo.provider.AF.CI",
+        "datasource": "bgp",
+        "subtype": "",
+        "from": 1795305600,
+        "until": 1795478400,
+        "step": 7200,
+        "nativeStep": 300,
+        "values": [
+          5189, 5189, 5189, 5189, 5189, 5189, 5189, 5189, 5189, 5189, 5189.5, 5189, 5189, 5187,
+          5187, 5187, 5187, 5187, 5187, 5187, 5187, 5187, 5186.208333333333, 5186
+        ]
+      }
+    ]
+  ],
+  "issue-53/country-ci-loss-coarse": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "CI",
+        "entityName": "Cote D Ivoire",
+        "entityFqid": "geo.provider.AF.CI",
+        "datasource": "ping-slash24-loss",
+        "subtype": "",
+        "from": 1795305600,
+        "until": 1795392000,
+        "step": 21600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.84138888888887,
+                "probe_count": 5904.944444444444
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.85416666666666,
+                "probe_count": 5905.916666666667
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.86444444444443,
+                "probe_count": 5905.083333333333
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.91583333333332,
+                "probe_count": 5904.333333333333
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/country-ci-us-loss": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "CI",
+        "entityName": "Cote D Ivoire",
+        "entityFqid": "geo.provider.AF.CI",
+        "datasource": "ping-slash24-loss",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.88,
+                "probe_count": 5905
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 90.94,
+                "probe_count": 5907
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 91,
+                "probe_count": 5905
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "country",
+        "entityCode": "US",
+        "entityName": "United States",
+        "entityFqid": "geo.provider.NA.US",
+        "datasource": "ping-slash24-loss",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 35.98,
+                "probe_count": 1214728
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 35.99,
+                "probe_count": 1214732
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 35.96,
+                "probe_count": 1214815
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/country-ci-us-latency": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "CI",
+        "entityName": "Cote D Ivoire",
+        "entityFqid": "geo.provider.AF.CI",
+        "datasource": "ping-slash24-latency",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 353,
+                "mean_latency": 210.787,
+                "median_latency": 190,
+                "min_latency": 46,
+                "p10_latency": 174,
+                "p90_latency": 217
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 355,
+                "mean_latency": 217.466,
+                "median_latency": 191,
+                "min_latency": 92,
+                "p10_latency": 175,
+                "p90_latency": 224
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "CI",
+              "country_label": "Cote d'Ivoire",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 358,
+                "mean_latency": 219.814,
+                "median_latency": 191,
+                "min_latency": 95,
+                "p10_latency": 174,
+                "p90_latency": 230
+              }
+            }
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "entityType": "country",
+        "entityCode": "US",
+        "entityName": "United States",
+        "entityFqid": "geo.provider.NA.US",
+        "datasource": "ping-slash24-latency",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 97,
+                "mean_latency": 45.982,
+                "median_latency": 38,
+                "min_latency": 1,
+                "p10_latency": 16,
+                "p90_latency": 71
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 97,
+                "mean_latency": 45.986,
+                "median_latency": 38,
+                "min_latency": 1,
+                "p10_latency": 16,
+                "p90_latency": 71
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 97,
+                "mean_latency": 45.915,
+                "median_latency": 38,
+                "min_latency": 1,
+                "p10_latency": 16,
+                "p90_latency": 71
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/region-581-loss": [
+    [
+      {
+        "entityType": "region",
+        "entityCode": "581",
+        "entityName": "Québec",
+        "entityFqid": "geo.provider.NA.CA.581",
+        "datasource": "ping-slash24-loss",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "geo_db": "ipinfo",
+              "region_code": "581",
+              "region_label": "Québec",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 33.56,
+                "probe_count": 30084
+              }
+            }
+          ],
+          [
+            {
+              "geo_db": "ipinfo",
+              "region_code": "581",
+              "region_label": "Québec",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 33.41,
+                "probe_count": 30078
+              }
+            }
+          ],
+          [
+            {
+              "geo_db": "ipinfo",
+              "region_code": "581",
+              "region_label": "Québec",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 33.16,
+                "probe_count": 30083
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/asn-29571-latency": [
+    [
+      {
+        "entityType": "asn",
+        "entityCode": "29571",
+        "entityName": "AS29571 (ORANGE-COTE-IVOIRE)",
+        "entityFqid": "asn.29571",
+        "datasource": "ping-slash24-latency",
+        "subtype": "",
+        "from": 1795356000,
+        "until": 1795357800,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "asn": "29571",
+              "asn_label": "ORANGE-COTE-IVOIRE, CI",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 344,
+                "mean_latency": 211.645,
+                "median_latency": 184,
+                "min_latency": 172,
+                "p10_latency": 174,
+                "p90_latency": 200
+              }
+            }
+          ],
+          [
+            {
+              "asn": "29571",
+              "asn_label": "ORANGE-COTE-IVOIRE, CI",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 352,
+                "mean_latency": 219.88,
+                "median_latency": 184,
+                "min_latency": 172,
+                "p10_latency": 173,
+                "p90_latency": 199
+              }
+            }
+          ],
+          [
+            {
+              "asn": "29571",
+              "asn_label": "ORANGE-COTE-IVOIRE, CI",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 352,
+                "mean_latency": 230.324,
+                "median_latency": 185,
+                "min_latency": 170,
+                "p10_latency": 173,
+                "p90_latency": 210
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/geoasn-29571-ci-loss": [[]],
+  "issue-53/country-us-recent-loss": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "US",
+        "entityName": "United States",
+        "entityFqid": "geo.provider.NA.US",
+        "datasource": "ping-slash24-loss",
+        "subtype": "",
+        "from": 1798552200,
+        "until": 1798554600,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 36.82,
+                "probe_count": 1214121
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": 36.91,
+                "probe_count": 1214119
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": null,
+                "probe_count": null
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "loss_pct": null,
+                "probe_count": null
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "issue-53/country-us-recent-latency": [
+    [
+      {
+        "entityType": "country",
+        "entityCode": "US",
+        "entityName": "United States",
+        "entityFqid": "geo.provider.NA.US",
+        "datasource": "ping-slash24-latency",
+        "subtype": "",
+        "from": 1798552200,
+        "until": 1798554600,
+        "step": 600,
+        "nativeStep": 600,
+        "values": [
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 97,
+                "mean_latency": 46.387,
+                "median_latency": 38,
+                "min_latency": 1,
+                "p10_latency": 16,
+                "p90_latency": 71
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": 97,
+                "mean_latency": 46.331,
+                "median_latency": 38,
+                "min_latency": 1,
+                "p10_latency": 16,
+                "p90_latency": 71
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": null,
+                "mean_latency": null,
+                "median_latency": null,
+                "min_latency": null,
+                "p10_latency": null,
+                "p90_latency": null
+              }
+            }
+          ],
+          [
+            {
+              "country_code": "US",
+              "country_label": "United States",
+              "geo_db": "ipinfo",
+              "team": "team-2",
+              "agg_values": {
+                "max_latency": null,
+                "mean_latency": null,
+                "median_latency": null,
+                "min_latency": null,
+                "p10_latency": null,
+                "p90_latency": null
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  ]
+}

@@ -15,27 +15,40 @@ export const SOURCE_UNITS = {
   'merit-nt': 'Unique Source IPs',
 } as const satisfies Record<z.infer<typeof NumericSourceSchema>, string>;
 /**
- * ioda_get_signals sources: the core three plus gtr, Google Transparency Report traffic, which
- * IODA serves for countries only. Status stays on the core three, so its schema is separate.
+ * ioda_get_signals sources: the core three plus gtr (Google Transparency Report traffic,
+ * countries only) and active-probing packet loss and latency (countries, regions, and ASNs).
+ * Status stays on the core three, so its schema is separate.
  */
-export const SignalSourceSchema = z.enum([...NumericSourceSchema.options, 'gtr']);
+export const SignalSourceSchema = z.enum([
+  ...NumericSourceSchema.options,
+  'gtr',
+  'ping-slash24-loss',
+  'ping-slash24-latency',
+]);
 /** IODA's published unit for each ioda_get_signals source, verbatim from its /datasources listing. */
 export const SIGNAL_UNITS = {
   ...SOURCE_UNITS,
   gtr: 'Traffic',
+  'ping-slash24-loss': 'Percentage of Probes Lost',
+  'ping-slash24-latency': 'Milliseconds',
 } as const satisfies Record<z.infer<typeof SignalSourceSchema>, string>;
 /**
- * The UTC day IODA's v2 API first serves records on, floored from the first record found on
- * 2026-11-01 (the same for country, region, and ASN entities): each core source's raw series,
- * and one start shared by alerts, events, and summary rows. `gtr` has none: its series reach
- * 2019 with gaps.
+ * The UTC day IODA's v2 API first serves records on, floored from the first observed record
+ * (the same across supported entity types): each archived signal source's raw series, and one
+ * start shared by alerts, events, and summary rows. `gtr` has none: its series reach 2019
+ * with gaps.
  */
 export const ARCHIVE_STARTS = {
   'merit-nt': Date.UTC(2022, 0, 9) / 1000,
   bgp: Date.UTC(2022, 0, 18) / 1000,
   'ping-slash24': Date.UTC(2022, 1, 2) / 1000,
+  'ping-slash24-loss': Date.UTC(2025, 2, 25) / 1000,
+  'ping-slash24-latency': Date.UTC(2025, 2, 25) / 1000,
   detections: Date.UTC(2022, 0, 26) / 1000,
-} as const satisfies Record<z.infer<typeof NumericSourceSchema> | 'detections', number>;
+} as const satisfies Record<
+  Exclude<z.infer<typeof SignalSourceSchema>, 'gtr'> | 'detections',
+  number
+>;
 const unitDescription =
   "IODA's published unit for this source's values. Coarse buckets aggregate underlying samples in the same unit; values need not equal an unweighted mean of finer returned buckets, and non-null aggregates do not prove complete finer-resolution coverage.";
 /** One core source's unit, as ioda_get_status entries report it. */
@@ -168,6 +181,26 @@ export const NumericSeriesSchema = z
   })
   .catchall(extras)
   .describe('Numeric source buckets, including missing observations');
+/**
+ * One raw bucket for ping-slash24-loss or ping-slash24-latency from IODA's InfluxV2 append
+ * backend: a singleton array carrying InfluxDB tag labels alongside `agg_values`, or top-level
+ * `null`. Rejecting empty or multi-item arrays prevents blending distinct prober groups.
+ */
+export const ProbingMetricBucketSchema = z
+  .tuple([
+    z
+      .object({
+        agg_values: z.record(z.string(), z.number().nullable()),
+      })
+      .catchall(extras),
+  ])
+  .nullable();
+/** Raw upstream ping-slash24-loss or ping-slash24-latency series before subtype unpacking. */
+export const ProbingMetricSeriesSchema = NumericSeriesSchema.omit({ values: true })
+  .extend({
+    values: z.array(ProbingMetricBucketSchema),
+  })
+  .catchall(extras);
 /** Endpoint-specific source attribution and fetch timing. */
 export const ProvenanceSchema = z.object({
   endpoint: z
@@ -317,7 +350,7 @@ export type EntityType = z.infer<typeof EntityTypeSchema>;
 export type EventOrder = z.infer<typeof EventOrderSchema>;
 /** Core numeric source. */
 export type NumericSource = z.infer<typeof NumericSourceSchema>;
-/** ioda_get_signals source: a core source or gtr. */
+/** ioda_get_signals source: a core source, gtr, or active-probing loss/latency. */
 export type SignalSource = z.infer<typeof SignalSourceSchema>;
 /** Event/alert filter source. */
 export type Source = z.infer<typeof SourceSchema>;
@@ -331,6 +364,8 @@ export type Event = z.infer<typeof EventSchema>;
 export type Summary = z.infer<typeof SummarySchema>;
 /** Lossless numeric series. */
 export type NumericSeries = z.infer<typeof NumericSeriesSchema>;
+/** Raw active-probing loss or latency series before per-measure unpacking. */
+export type ProbingMetricSeries = z.infer<typeof ProbingMetricSeriesSchema>;
 /** Endpoint provenance. */
 export type Provenance = z.infer<typeof ProvenanceSchema>;
 /** Page continuation metadata. */

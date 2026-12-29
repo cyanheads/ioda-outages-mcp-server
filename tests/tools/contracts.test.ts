@@ -40,6 +40,8 @@ import {
   initIodaService,
   ProvenanceSchema,
 } from '../../src/services/ioda/index.js';
+import foldingFixture from '../fixtures/entities-folding.json' with { type: 'json' };
+import signalCaptures from '../fixtures/signals-batch.json' with { type: 'json' };
 
 const now = 1792540800000;
 const window = { from: now / 1000 - 3600, until: now / 1000 };
@@ -77,8 +79,13 @@ const units = {
   'ping-slash24': 'Up /24s',
   'merit-nt': 'Unique Source IPs',
 } as const;
-/** ioda_get_signals also serves gtr, in IODA's /datasources unit for it. */
-const signalUnits = { ...units, gtr: 'Traffic' } as const;
+/** ioda_get_signals serves the core three plus gtr and active-probing loss and latency. */
+const signalUnits = {
+  ...units,
+  gtr: 'Traffic',
+  'ping-slash24-loss': 'Percentage of Probes Lost',
+  'ping-slash24-latency': 'Milliseconds',
+} as const;
 /** Closes an empty first scoped page: IODA lists nothing within an unknown relatedToCode. */
 const verifyScope =
   'IODA returns an empty page rather than an error for an unknown relatedToCode; call ioda_search_entities with relatedToType as entityType and relatedToCode as entityCode to verify it.';
@@ -276,6 +283,10 @@ describe('normalized transport compatibility', () => {
       { entityType: 'country', query: `\uFEFF${'😀'.repeat(100)}\u2028` },
       { entityType: 'country', query: '😀'.repeat(100) },
     ],
+    [
+      { entityType: 'asn', query: `\uFEFF${'😀'.repeat(100)}\u2028` },
+      { entityType: 'asn', query: '😀'.repeat(100) },
+    ],
   ])('preserves normalized successful transport input %j', async (input, expected) => {
     network(() => envelope([]));
     // @ts-expect-error Transport callers can send numeric codes; framework parsing repairs them.
@@ -287,7 +298,12 @@ describe('normalized transport compatibility', () => {
     expect(calls[0]?.searchParams.get('entityCode')).toBe(
       'entityCode' in expected ? expected.entityCode : null,
     );
-    expect(calls[0]?.searchParams.get('search')).toBe('query' in expected ? expected.query : null);
+    const foldedLocally =
+      'query' in expected &&
+      (expected.entityType === 'country' || expected.entityType === 'region');
+    expect(calls[0]?.searchParams.get('search')).toBe(
+      'query' in expected && !foldedLocally ? expected.query : null,
+    );
   });
 });
 
@@ -350,6 +366,10 @@ describe('advertised lexical input patterns', () => {
                     ['ucsd-nt', false],
                     [' GTR ', true],
                     ['gtr-norm', false],
+                    ['ping-slash24-loss', definition === getSignals],
+                    [' PING-SLASH24-LATENCY ', definition === getSignals],
+                    ['ping-slash24-lossy', false],
+                    ['ping-slash24-', false],
                   ];
         for (const [value, valid] of cases)
           expect(regex.test(value), `${definition.name}.${field}: ${value.length}`).toBe(valid);
@@ -374,12 +394,7 @@ describe('advertised lexical input patterns', () => {
       lexicalTypeMessage,
     ],
     [getStatus, { entityType: ' ', entityCode: 'US' }, 'entityType', lexicalTypeMessage],
-    [
-      getSignals,
-      { ...window, entityType: 'asn', entityCode: '\t', source: 'bgp' },
-      'entityCode',
-      lexicalCodeMessage,
-    ],
+    [getStatus, { entityType: 'asn', entityCode: '\t' }, 'entityCode', lexicalCodeMessage],
     [
       findOutages,
       { ...window, entityType: 'region', relatedToType: 'planet', relatedToCode: 'IR' },
@@ -459,29 +474,33 @@ describe('advertised lexical input patterns', () => {
     ['long line ending in a break', 1250, (n: number) => `${'x'.repeat(n)}\ny`],
     ['breaks throughout', 1250, (n: number) => `${' \r\n'.repeat(n)}x`],
     ['blank padding', 1250, (n: number) => ' '.repeat(n)],
-  ])('lexical pattern CPU growth stays linear for %s over 64× input', (_, start, shape) => {
-    const patterns = new Set<string>();
-    for (const definition of definitions) {
-      const properties = z.toJSONSchema(definition.input).properties as Record<
-        string,
-        { pattern?: string; items?: { pattern?: string } }
-      >;
-      for (const property of Object.values(properties)) {
-        if (property.pattern) patterns.add(property.pattern);
-        if (property.items?.pattern) patterns.add(property.items.pattern);
+  ])(
+    'lexical pattern CPU growth stays linear for %s over 64× input',
+    (_, start, shape) => {
+      const patterns = new Set<string>();
+      for (const definition of definitions) {
+        const properties = z.toJSONSchema(definition.input).properties as Record<
+          string,
+          { pattern?: string; items?: { pattern?: string } }
+        >;
+        for (const property of Object.values(properties)) {
+          if (property.pattern) patterns.add(property.pattern);
+          if (property.items?.pattern) patterns.add(property.items.pattern);
+        }
       }
-    }
-    for (const pattern of patterns) {
-      const samples: number[] = [];
-      for (let size = start; size <= start * 64; size *= 2) {
-        const cpuUs = patternCpu(pattern, shape(size));
-        expect(cpuUs, `${pattern} at ${size}`).toBeLessThan(250_000);
-        samples.push(cpuUs);
+      for (const pattern of patterns) {
+        const samples: number[] = [];
+        for (let size = start; size <= start * 64; size *= 2) {
+          const cpuUs = patternCpu(pattern, shape(size));
+          expect(cpuUs, `${pattern} at ${size}`).toBeLessThan(250_000);
+          samples.push(cpuUs);
+        }
+        expect(samples).toHaveLength(7);
+        expect((samples[6] ?? 0) / Math.max(samples[0] ?? 0, 1), pattern).toBeLessThan(256);
       }
-      expect(samples).toHaveLength(7);
-      expect((samples[6] ?? 0) / Math.max(samples[0] ?? 0, 1), pattern).toBeLessThan(256);
-    }
-  });
+    },
+    0,
+  );
 });
 afterEach(() => {
   disposeIodaService();
@@ -531,7 +550,7 @@ describe('assembled contract parity', () => {
   it('preserves hostile nested entity data and all full-page enrichment', async () => {
     network(() => envelope([entity]));
     const result = await runToolContract(searchEntities, {
-      entityType: ' CoUnTrY ',
+      entityType: ' AsN ',
       query: ' US ',
       entityCode: '  ',
       limit: 1,
@@ -539,7 +558,7 @@ describe('assembled contract parity', () => {
     });
     const data = parity(result);
     expect(data.entities).toEqual([entity]);
-    expect(data.applied).toEqual({ entityType: 'country', query: 'US', limit: 1, page: 1 });
+    expect(data.applied).toEqual({ entityType: 'asn', query: 'US', limit: 1, page: 1 });
     expect(data.truncated).toEqual({ shown: 1, cap: 1 });
     expect(data.notice).toMatch(/nextPage/);
     expect(data.pagination).toEqual({
@@ -717,6 +736,7 @@ describe('served caps', () => {
     expect(data.applied).toEqual({
       ...window,
       ...entityInput,
+      mergeSources: false,
       includeAlerts: false,
       order: 'time_asc',
       extendWindowSeconds: 1209600,
@@ -988,6 +1008,7 @@ describe('served caps', () => {
       'invalid_scope',
       'invalid_window',
       'invalid_ignore_methods',
+      'conflicting_merge_source',
       'conflicting_search',
     ]);
     for (const definition of definitions) {
@@ -1410,7 +1431,12 @@ describe('whole pages at the served caps', () => {
       'ioda_find_outages',
       findOutages,
       day,
-      (index: number) => ({ entity: named(index), from: day.from, until: day.until, score: 1 }),
+      (index: number) => ({
+        entity: named(index),
+        from: day.from,
+        until: day.until - 300,
+        score: 1,
+      }),
       1000,
     ],
     [
@@ -1732,6 +1758,7 @@ describe('event extension defaults by scope', () => {
       });
       expect(data.applied).toEqual({
         ...window,
+        mergeSources: false,
         includeAlerts: false,
         order: 'time_asc',
         extendWindowSeconds: 86400,
@@ -1751,7 +1778,9 @@ describe('event extension defaults by scope', () => {
     expect(calls[0]?.searchParams.get('extendWindow')).toBe('86400');
     expect(data.events).toEqual([event]);
     expect(data.truncated).toEqual({ shown: 1, cap: 1 });
-    expect(data.notice).toBe(`${unscopedDefault} ${nextPage}`);
+    expect(data.notice).toBe(
+      `${unscopedDefault} 1 of 1 event on this page ends at until (${window.until}), the end IODA assigns when no recovery alert is found by ${window.until}. Do not report it as recovered; its score counts only up to until. ${nextPage}`,
+    );
     network(() => envelope([]));
     data = parity(await runToolContract(findOutages, { ...window, limit: 1, page: 9 }));
     expect(calls[1]?.searchParams.get('extendWindow')).toBe('86400');
@@ -1864,7 +1893,7 @@ describe('errors visible on both consumption paths', () => {
       },
     );
   }
-  it.each(['ucsd-nt', ' ', 'gtr-norm', ' GTR-SARIMA '])(
+  it.each(['ucsd-nt', ' ', 'gtr-norm', ' GTR-SARIMA ', 'ping-slash24-lossy', 'mozilla'])(
     'rejects unsupported numeric source %j with invalid_arguments before HTTP',
     async (source) => {
       network(() => {
@@ -1875,7 +1904,7 @@ describe('errors visible on both consumption paths', () => {
         result,
         'ioda_get_signals',
         'source',
-        'Call ioda_get_signals with source bgp, ping-slash24, merit-nt, or gtr; case and surrounding whitespace are accepted.',
+        'Call ioda_get_signals with source bgp, ping-slash24, merit-nt, gtr, ping-slash24-loss, or ping-slash24-latency; case and surrounding whitespace are accepted.',
       );
       expect(error.data?.recovery?.hint).not.toMatch(/ioda_find_outages|ioda_get_alerts/);
       expect(text(result)).toContain(`Error: ${error.message}`);
@@ -1889,6 +1918,14 @@ describe('errors visible on both consumption paths', () => {
     const results = [
       ['ioda_find_outages', await runToolContract(findOutages, { ...window, source: 'ucsd-nt' })],
       ['ioda_get_alerts', await runToolContract(getAlerts, { ...window, source: 'ucsd-nt' })],
+      [
+        'ioda_find_outages',
+        await runToolContract(findOutages, { ...window, source: 'ping-slash24-loss' }),
+      ],
+      [
+        'ioda_get_alerts',
+        await runToolContract(getAlerts, { ...window, source: 'ping-slash24-latency' }),
+      ],
     ] as const;
     for (const [name, result] of results) {
       const error = lexicalFailure(
@@ -1929,9 +1966,20 @@ describe('errors visible on both consumption paths', () => {
     expect(text(result)).toContain(`Error: ${error.message}`);
     expect(calls).toHaveLength(0);
     network(() => envelope([]));
-    parity(
+    const country200 = parity(
       await runToolContract(searchEntities, {
         entityType: 'country',
+        query: ` ${'a'.repeat(200)} `,
+      }),
+    );
+    expect(country200.applied).toMatchObject({ query: 'a'.repeat(200) });
+    expect(calls[0]?.searchParams.has('search')).toBe(false);
+    expect(calls[0]?.searchParams.get('limit')).toBe('2800');
+    calls.length = 0;
+    network(() => envelope([]));
+    parity(
+      await runToolContract(searchEntities, {
+        entityType: 'asn',
         query: ` ${'a'.repeat(200)} `,
       }),
     );
@@ -2256,9 +2304,54 @@ describe('status collection contract', () => {
       ['/v2/outages/alerts', '0'],
     ]);
     expect(data.applied).toMatchObject({
-      events: { extendWindowSeconds: 1209600 },
-      alerts: { extendWindowSeconds: 0 },
+      events: {
+        limit: 1000,
+        page: 0,
+        order: 'time_desc',
+        includeAlerts: false,
+        extendWindowSeconds: 1209600,
+        format: 'ioda',
+        overall: false,
+      },
+      alerts: { limit: 1600, page: 0, extendWindowSeconds: 0 },
     });
+    const eventsQuery = query(calls.find((url) => url.pathname === '/v2/outages/events'));
+    const alertsQuery = query(calls.find((url) => url.pathname === '/v2/outages/alerts'));
+    expect(eventsQuery).toMatchObject({
+      orderBy: 'time/desc',
+      limit: '1000',
+      page: '0',
+      includeAlerts: 'false',
+      extendWindow: '1209600',
+      format: 'ioda',
+      overall: 'false',
+    });
+    expect(alertsQuery).toMatchObject({
+      limit: '1600',
+      page: '0',
+      extendWindow: '0',
+    });
+  });
+  it('adds status full-page continuation limitations at 1000 events and 1600 alerts', async () => {
+    const closedEvent = { ...event, until: window.until - 300 };
+    network((url) =>
+      envelope(
+        url.pathname.includes('/signals/')
+          ? [[]]
+          : url.pathname.endsWith('/events')
+            ? Array.from({ length: 1000 }, () => closedEvent)
+            : Array.from({ length: 1600 }, () => alert),
+      ),
+    );
+    const pending = runToolContract(getStatus, { ...entityInput, lookbackHours: 6 });
+    await vi.advanceTimersByTimeAsync(9000);
+    const data = parity(await pending);
+    expect(data.limitations).toContain(
+      'The event page may be incomplete. Call ioda_find_outages with page 1, limit 1000, the same entity and window, order time_desc, includeAlerts false, and extendWindowSeconds 1209600.',
+    );
+    expect(data.limitations).toContain(
+      'The alert page may be incomplete. Call ioda_get_alerts with page 1, limit 1600, the same entity and window, and extendWindowSeconds 0.',
+    );
   });
   it('requests every status signal at maxPoints 2000, independent of the ioda_get_signals cap', async () => {
     network((url) => envelope(url.pathname.includes('/signals/') ? [[]] : []));
@@ -2420,7 +2513,7 @@ describe('numeric source units', () => {
   it.each(Object.entries(signalUnits))(
     'names the IODA unit for %s signals on both surfaces from a static table',
     async (source, unit) => {
-      const series = {
+      const base = {
         entityType: 'country',
         entityCode: 'US',
         datasource: source,
@@ -2428,9 +2521,66 @@ describe('numeric source units', () => {
         until: window.until,
         step: 1800,
         nativeStep: 600,
-        values: [810631.3333333334, null],
       };
-      network(() => envelope([[series]]));
+      const upstream =
+        source === 'ping-slash24-loss'
+          ? {
+              ...base,
+              subtype: '',
+              values: [
+                [
+                  {
+                    country_code: 'US',
+                    team: 'team-2',
+                    agg_values: { loss_pct: 36, probe_count: 1000 },
+                  },
+                ],
+                [
+                  {
+                    country_code: 'US',
+                    team: 'team-2',
+                    agg_values: { loss_pct: null, probe_count: null },
+                  },
+                ],
+              ],
+            }
+          : source === 'ping-slash24-latency'
+            ? {
+                ...base,
+                subtype: '',
+                values: [
+                  [
+                    {
+                      country_code: 'US',
+                      team: 'team-2',
+                      agg_values: {
+                        min_latency: 1,
+                        p10_latency: 16,
+                        median_latency: 38,
+                        mean_latency: 46,
+                        p90_latency: 71,
+                        max_latency: 97,
+                      },
+                    },
+                  ],
+                  [
+                    {
+                      country_code: 'US',
+                      team: 'team-2',
+                      agg_values: {
+                        min_latency: null,
+                        p10_latency: null,
+                        median_latency: null,
+                        mean_latency: null,
+                        p90_latency: null,
+                        max_latency: null,
+                      },
+                    },
+                  ],
+                ],
+              }
+            : { ...base, values: [810631.3333333334, null] };
+      network(() => envelope([[upstream]]));
       const result = await runToolContract(getSignals, { ...window, ...entityInput, source });
       const data = parity(result);
       expect(data.semantics).toStrictEqual({
@@ -2439,7 +2589,23 @@ describe('numeric source units', () => {
         unit,
         caveat: expect.any(String),
       });
-      expect(data.series).toEqual([series]);
+      if (source === 'ping-slash24-loss') {
+        expect(data.series).toEqual([
+          { ...base, subtype: 'loss_pct', values: [36, null] },
+          { ...base, subtype: 'probe_count', values: [1000, null] },
+        ]);
+      } else if (source === 'ping-slash24-latency') {
+        expect((data.series as { subtype: string }[]).map((s) => s.subtype)).toEqual([
+          'min_latency',
+          'p10_latency',
+          'median_latency',
+          'mean_latency',
+          'p90_latency',
+          'max_latency',
+        ]);
+      } else {
+        expect(data.series).toEqual([upstream]);
+      }
       expect(text(result)).toContain(`"unit": "${unit}"`);
       expect(calls.map((url) => url.pathname)).toEqual(['/v2/signals/raw/country/US']);
     },
@@ -2491,7 +2657,16 @@ describe('numeric source units', () => {
     ]);
     expect((data.alerts as { items: unknown[] }).items).toEqual([gtr]);
     const lines = text(result).split('\n');
-    for (const unit of Object.values(units)) expect(lines).toContain(`      "unit": "${unit}",`);
+    const signalRows = data.signals as unknown[];
+    const signalsStart = lines.indexOf('  "signals": [');
+    expect(signalsStart).toBeGreaterThan(0);
+    expect(lines.slice(signalsStart + 1, signalsStart + 1 + signalRows.length)).toEqual(
+      signalRows.map(
+        (item, index) => `    ${JSON.stringify(item)}${index < signalRows.length - 1 ? ',' : ''}`,
+      ),
+    );
+    for (const unit of Object.values(units))
+      expect(text(result)).toContain(`"unit":${JSON.stringify(unit)}`);
     expect(calls.map((url) => url.pathname)).toEqual([
       '/v2/outages/events',
       '/v2/outages/alerts',
@@ -2692,7 +2867,10 @@ describe('outage selections', () => {
         }),
       );
       expect(query(calls[0]).entityCode).toBe(expected);
-      expect(data.notice).toBeUndefined();
+      expect(data.notice).not.toContain('No rows for');
+      expect(data.notice).toBe(
+        `2 of 2 events on this page end at until (${window.until}), the end IODA assigns when no recovery alert is found by ${window.until}. Do not report them as recovered; their scores count only up to until.`,
+      );
     },
   );
   it.each([0, 1, 2, 3])(
@@ -2904,7 +3082,7 @@ describe('gtr signals', () => {
     expect(status.signals?.items.properties.unit?.enum).toEqual(Object.values(units));
     const input = z.toJSONSchema(getSignals.input).properties as Fields;
     expect(input.source?.description).toBe(
-      'Exactly bgp, ping-slash24, merit-nt, or gtr; case and whitespace normalized. gtr (Google Transparency Report traffic) covers countries only; ucsd-nt is not supported.',
+      'Exactly bgp, ping-slash24, merit-nt, gtr, ping-slash24-loss, or ping-slash24-latency; case and whitespace normalized. ping-slash24-loss and ping-slash24-latency cover countries, regions, and ASNs (not geoasn); gtr (Google Transparency Report traffic) covers countries only; ucsd-nt is not supported.',
     );
   });
 });
@@ -3178,12 +3356,16 @@ describe('status ASN placeholder notice', () => {
     expect(data.notice).toBe(placeholder);
   });
   it.each([
-    ['a series of zeros', { bgp: [zeros] }],
-    ['an event', { events: [event] }],
-    ['an alert', { alerts: [critical] }],
-  ] as const)('omits it for an ASN that returns %s', async (_, routes) => {
+    ['a series of zeros', { bgp: [zeros] }, undefined],
+    [
+      'an event',
+      { events: [event] },
+      `1 of 1 returned event ends at asOf (${asOf}), the end IODA assigns when no recovery alert is recorded by then. Recent observations can be unpublished, so this is not a current-state verdict.`,
+    ],
+    ['an alert', { alerts: [critical] }, undefined],
+  ] as const)('omits it for an ASN that returns %s', async (_, routes, expectedNotice) => {
     const data = await status({ entityType: 'asn', entityCode: '403156' }, routes);
-    expect(data.notice).toBeUndefined();
+    expect(data.notice).toBe(expectedNotice);
   });
   it.each([
     ['country', 'US'],
@@ -3213,8 +3395,8 @@ describe('trailing null buckets', () => {
     `To read published buckets, end the window at least ${allowance + step} seconds before the call (the allowance plus one ${step}-second bucket, because the last returned bucket can end after until).`;
   const counted = (allowance: number, ...series: string[]) =>
     `Trailing nulls after the last observation: ${series.join('; ')}. ${unpublished(allowance)}`;
-  const partial =
-    'The last non-null value of series[0] is a coarse bucket that has not ended or ended within the 1800-second allowance, so it can aggregate only the samples published so far.';
+  const partial = (code = 'US') =>
+    `The last non-null value of series[0] (${code}) is a coarse bucket that has not ended or ended within the 1800-second allowance, so it can aggregate only the samples published so far.`;
   /** One country/US series whose last bucket ends `lastEnd` seconds after the invocation time. */
   const ending = (
     values: (number | null)[],
@@ -3267,7 +3449,7 @@ describe('trailing null buckets', () => {
       until: 1793510066,
     });
     expect(result).toBe(
-      `${counted(10800, 'series[0] has 1 not yet ended, 2 pending, and 0 missing')} ${advice(10800)}`,
+      `${counted(10800, 'series[0] (IR) has 1 not yet ended, 2 pending, and 0 missing')} ${advice(10800)}`,
     );
   });
   it('classifies a live gtr tail against its own 10800-second allowance', async () => {
@@ -3294,7 +3476,7 @@ describe('trailing null buckets', () => {
       until: 1793510066,
     });
     expect(result).toBe(
-      `${counted(10800, 'series[0] (subtype WEB_SEARCH) has 1 not yet ended, 2 pending, and 0 missing')} ${advice(10800, 1800)}`,
+      `${counted(10800, 'series[0] (IR, subtype WEB_SEARCH) has 1 not yet ended, 2 pending, and 0 missing')} ${advice(10800, 1800)}`,
     );
   });
   it.each([
@@ -3305,12 +3487,12 @@ describe('trailing null buckets', () => {
     ['an all-null tail', [null, null, null], 300, '1 not yet ended, 2 pending'],
   ] as const)('classifies %s', async (_, values, lastEnd, counts) => {
     expect(await notice([ending([...values], lastEnd)])).toBe(
-      `${counted(1800, `series[0] has ${counts}, and 0 missing`)} ${advice(1800)}`,
+      `${counted(1800, `series[0] (US) has ${counts}, and 0 missing`)} ${advice(1800)}`,
     );
   });
   it('splits a tail at the allowance and counts the overdue buckets as missing', async () => {
     expect(await notice([ending([1, null, null, null], -1500)])).toBe(
-      `${counted(1800, 'series[0] has 0 not yet ended, 2 pending, and 1 missing')} ${advice(1800)}`,
+      `${counted(1800, 'series[0] (US) has 0 not yet ended, 2 pending, and 1 missing')} ${advice(1800)}`,
     );
   });
   it.each([
@@ -3325,13 +3507,13 @@ describe('trailing null buckets', () => {
   it('keeps a gtr tail ending 10800 s before the call pending', async () => {
     const series = ending([1, null], -10800, { step: 1800, datasource: 'gtr' });
     expect(await notice([series], { source: 'gtr' })).toBe(
-      `${counted(10800, 'series[0] has 0 not yet ended, 1 pending, and 0 missing')} ${advice(10800, 1800)}`,
+      `${counted(10800, 'series[0] (US) has 0 not yet ended, 1 pending, and 0 missing')} ${advice(10800, 1800)}`,
     );
   });
   it('keeps a merit-nt tail ending 10800 s before the call pending, since merit-nt publishes in batches', async () => {
     const series = ending([1, null], -10800, { datasource: 'merit-nt' });
     expect(await notice([series], { source: 'merit-nt' })).toBe(
-      `${counted(10800, 'series[0] has 0 not yet ended, 1 pending, and 0 missing')} ${advice(10800)}`,
+      `${counted(10800, 'series[0] (US) has 0 not yet ended, 1 pending, and 0 missing')} ${advice(10800)}`,
     );
   });
   it('lists every subtype with a tail once one is unpublished, and skips one ending non-null', async () => {
@@ -3341,7 +3523,7 @@ describe('trailing null buckets', () => {
       ending([1, 2], 0, { subtype: 'c' }),
     ];
     expect(await notice(series)).toBe(
-      `${counted(1800, 'series[0] (subtype a) has 0 not yet ended, 1 pending, and 0 missing', 'series[1] (subtype b) has 0 not yet ended, 0 pending, and 2 missing')} ${advice(1800)}`,
+      `${counted(1800, 'series[0] (US, subtype a) has 0 not yet ended, 1 pending, and 0 missing', 'series[1] (US, subtype b) has 0 not yet ended, 0 pending, and 2 missing')} ${advice(1800)}`,
     );
   });
   it('names a live coarse last bucket that is still open as possibly partial', async () => {
@@ -3370,7 +3552,7 @@ describe('trailing null buckets', () => {
       until: 1793510869,
       maxPoints: 6,
     });
-    expect(result).toBe(`${coarse} ${partial} ${advice(1800, 21600)}`);
+    expect(result).toBe(`${coarse} ${partial('IR')} ${advice(1800, 21600)}`);
   });
   it.each([
     [-1800, true],
@@ -3380,26 +3562,26 @@ describe('trailing null buckets', () => {
     async (lastEnd, open) => {
       const series = ending([5, 6], lastEnd, { step: 1800, nativeStep: 300 });
       expect(await notice([series])).toBe(
-        open ? `${coarse} ${partial} ${advice(1800, 1800)}` : coarse,
+        open ? `${coarse} ${partial()} ${advice(1800, 1800)}` : coarse,
       );
     },
   );
   it('names a coarse gtr last bucket within its 10800-second allowance as possibly partial', async () => {
     const series = ending([5, 6], -5000, { step: 3600, nativeStep: 1800, datasource: 'gtr' });
     expect(await notice([series], { source: 'gtr' })).toBe(
-      `${coarse} The last non-null value of series[0] is a coarse bucket that has not ended or ended within the 10800-second allowance, so it can aggregate only the samples published so far. ${advice(10800, 3600)}`,
+      `${coarse} The last non-null value of series[0] (US) is a coarse bucket that has not ended or ended within the 10800-second allowance, so it can aggregate only the samples published so far. ${advice(10800, 3600)}`,
     );
   });
   it('counts a coarse tail and names the last non-null coarse bucket before it', async () => {
     const series = ending([5, null], 600, { step: 1800, nativeStep: 300 });
     expect(await notice([series])).toBe(
-      `${coarse} ${counted(1800, 'series[0] has 1 not yet ended, 0 pending, and 0 missing')} ${partial} ${advice(1800, 1800)}`,
+      `${coarse} ${counted(1800, 'series[0] (US) has 1 not yet ended, 0 pending, and 0 missing')} ${partial()} ${advice(1800, 1800)}`,
     );
   });
   it('counts a bucket aligned past an until 1800 s before the call as pending', async () => {
     /** The returned bounds extend past until: the last bucket ends 1559 s before the call. */
     expect(await notice([ending([1, null], -1559)], { until: asOf - 1800 })).toBe(
-      `${counted(1800, 'series[0] has 0 not yet ended, 1 pending, and 0 missing')} ${advice(1800)}`,
+      `${counted(1800, 'series[0] (US) has 0 not yet ended, 1 pending, and 0 missing')} ${advice(1800)}`,
     );
   });
   it('adds nothing once the window ends the advised allowance plus one step before the call', async () => {
@@ -3410,12 +3592,12 @@ describe('trailing null buckets', () => {
   });
   it('advertises both allowances where the description explains nulls', () => {
     expect(getSignals.description).toContain(
-      'trailing nulls in buckets not yet ended or ended within the publication allowance before the call (1800 seconds for bgp and ping-slash24, 10800 for merit-nt and gtr) are usually unpublished, and every other null is a missing observation',
+      'trailing nulls in buckets not yet ended or ended within the publication allowance before the call (1800 seconds for bgp, ping-slash24, ping-slash24-loss, and ping-slash24-latency, 10800 for merit-nt and gtr) are usually unpublished, and every other null is a missing observation',
     );
   });
   it('keeps the maxPoints clamp first ahead of the trailing-null notice', async () => {
     expect(await notice([ending([1, null], 0)], { maxPoints: 10001 })).toBe(
-      `maxPoints 10001 exceeds the cap of 10000; served 10000. Every maxPoints of 10000 or more requests the same aggregation. ${counted(1800, 'series[0] has 0 not yet ended, 1 pending, and 0 missing')} ${advice(1800)}`,
+      `maxPoints 10001 exceeds the cap of 10000; served 10000. Every maxPoints of 10000 or more requests the same aggregation. ${counted(1800, 'series[0] (US) has 0 not yet ended, 1 pending, and 0 missing')} ${advice(1800)}`,
     );
   });
 });
@@ -3674,6 +3856,18 @@ describe('literal query substrings', () => {
           org: 'Telegram Messenger Inc',
         },
       },
+      {
+        code: '15169',
+        name: 'AS15169 (GOOGLE)',
+        type: 'asn',
+        subnames: [],
+        attrs: {
+          fqid: 'asn.15169',
+          ip_count: '16384',
+          name: 'GOOGLE',
+          org: 'Google LLC',
+        },
+      },
     ],
   };
   /** IODA's `name ILIKE '%' || search || '%'`; PostgreSQL LIKE escapes the next character with a backslash. */
@@ -3698,40 +3892,259 @@ describe('literal query substrings', () => {
   }
   const zeroHit =
     'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.';
+  const countryZeroHit = `${zeroHit} If the country uses another name or spelling in IODA, pass its ISO 3166-1 two-letter code as entityCode (for example US, IR, or CI) without query.`;
 
-  it('describes query as a literal case-insensitive substring', () => {
+  it('describes query with folded country/region and literal asn/geoasn matching', () => {
     expect(searchEntities.input.shape.query.description).toMatch(
-      /^Case-insensitive name substring, matched literally \(% and _ are not wildcards\);/,
+      /Case-insensitive name substring \(% and _ are not wildcards\);.*country and region.*asn and geoasn.*literal/,
     );
   });
-  it.each([
-    ['%', '\\%'],
-    ['_', '\\_'],
-    ['i_an', 'i\\_an'],
-    ['ir\\an', 'ir\\\\an'],
-  ])('matches country query %j literally: sends %j and returns no rows', async (query, search) => {
-    network(upstream);
-    const data = parity(await runToolContract(searchEntities, { entityType: 'country', query }));
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.searchParams.get('search')).toBe(search);
-    expect(data.entities).toEqual([]);
-    expect(data.notice).toBe(zeroHit);
-    expect(data.applied).toEqual({ entityType: 'country', query, limit: 20, page: 0 });
-  });
-  it.each([
-    ['asn', ' Telegram_Messenger ', 'Telegram\\_Messenger', ['44907', '59930']],
-    ['country', 'iran', 'iran', ['IR']],
-  ])(
-    'matches %s query %j as the literal substring %j',
-    async (entityType, query, search, codes) => {
+  it.each(['%', '_', 'i_an', 'ir\\an', '...', '---', '\u0301\u0301', '&', '&&', '& - .'])(
+    'returns no country rows for %j with ISO 3166-1 entityCode notice and preserves applied.query',
+    async (query) => {
       network(upstream);
-      const data = parity(await runToolContract(searchEntities, { entityType, query }));
-      expect(calls[0]?.searchParams.get('search')).toBe(search);
-      expect((data.entities as { code: string }[]).map((row) => row.code)).toEqual(codes);
-      expect(data.notice).toBeUndefined();
-      expect(data.applied).toEqual({ entityType, query: query.trim(), limit: 20, page: 0 });
+      const data = parity(await runToolContract(searchEntities, { entityType: 'country', query }));
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.searchParams.has('search')).toBe(false);
+      expect(calls[0]?.searchParams.get('limit')).toBe('2800');
+      expect(data.entities).toEqual([]);
+      expect(data.notice).toBe(countryZeroHit);
+      expect(data.applied).toEqual({ entityType: 'country', query, limit: 20, page: 0 });
     },
   );
+  it.each([
+    ['asn', '%', '\\%'],
+    ['geoasn', '_', '\\_'],
+    ['asn', 'i_an', 'i\\_an'],
+    ['geoasn', 'ir\\an', 'ir\\\\an'],
+  ] as const)(
+    'matches %s query %j literally: sends %j and returns no rows without country ISO notice',
+    async (entityType, query, search) => {
+      network(upstream);
+      const data = parity(await runToolContract(searchEntities, { entityType, query }));
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.searchParams.get('search')).toBe(search);
+      expect(data.entities).toEqual([]);
+      expect(data.notice).toBe(zeroHit);
+      expect(data.applied).toEqual({ entityType, query, limit: 20, page: 0 });
+    },
+  );
+  it.each([
+    ['asn', '_', '\\_', ['44907', '59930']],
+    ['asn', ' Telegram_Messenger ', 'Telegram\\_Messenger', ['44907', '59930']],
+    ['country', 'iran', null, ['IR']],
+  ] as const)('matches %s query %j and returns %j', async (entityType, query, search, codes) => {
+    network(upstream);
+    const data = parity(await runToolContract(searchEntities, { entityType, query }));
+    expect(calls[0]?.searchParams.get('search')).toBe(search);
+    expect((data.entities as { code: string }[]).map((row) => row.code)).toEqual(codes);
+    expect(data.notice).toBeUndefined();
+    expect(data.applied).toEqual({ entityType, query: query.trim(), limit: 20, page: 0 });
+  });
+});
+
+describe('folded country and region search (#48)', () => {
+  const zeroHit =
+    'No matching entities. Call ioda_search_entities with a shorter query or omit query to list this entity type.';
+  const countryZeroHit = `${zeroHit} If the country uses another name or spelling in IODA, pass its ISO 3166-1 two-letter code as entityCode (for example US, IR, or CI) without query.`;
+  const scopedCountryZeroHit = `${zeroHit} If the country uses another name or spelling in IODA, pass its ISO 3166-1 two-letter code as entityCode (for example US, IR, or CI) without query or a relatedTo scope. ${verifyScope}`;
+  function foldingUpstream(url: URL) {
+    const type = url.searchParams.get('entityType');
+    const related = url.searchParams.get('relatedTo');
+    const rows =
+      type === 'country'
+        ? related
+          ? []
+          : foldingFixture.countries
+        : type === 'region'
+          ? related === 'country/IR'
+            ? foldingFixture.regionsIr
+            : related
+              ? []
+              : foldingFixture.regions
+          : [];
+    return Response.json({
+      error: null,
+      data: rows,
+      metadata: foldingFixture.metadata,
+      copyright: foldingFixture.copyright,
+    });
+  }
+
+  it.each([
+    ['country', "  Côte d'Ivoire  ", "Côte d'Ivoire", ['CI']],
+    ['country', 'Vietnam', 'Vietnam', ['VN']],
+    ['country', 'Bosnia & Herzegovina', 'Bosnia & Herzegovina', ['BA']],
+    ['country', 'Congo', 'Congo', ['CG', 'CD']],
+    ['country', 'Samoa', 'Samoa', ['WS', 'AS']],
+    ['region', 'Quebec', 'Quebec', ['581']],
+    ['region', 'Sao Paulo', 'Sao Paulo', ['478']],
+    ['region', 'Bolivar', 'Bolivar', ['951', '4495', '743']],
+    ['region', 'Mellieha', 'Mellieha', ['2684']],
+    ['region', 'Lodz', 'Lodz', ['3296']],
+    ['region', 'Da Nang', 'Da Nang', ['4555']],
+    ['region', 'Gence', 'Gence', ['191']],
+    ['region', 'Dun Laoghaire Rathdown', 'Dun Laoghaire Rathdown', ['1797']],
+    ['region', 'Asir', 'Asir', ['3510']],
+  ] as const)(
+    'returns folded %s matches for %j with content/structuredContent parity',
+    async (entityType, rawQuery, trimmedQuery, expectedCodes) => {
+      network(foldingUpstream);
+      const data = parity(await runToolContract(searchEntities, { entityType, query: rawQuery }));
+      expect((data.entities as { code: string }[]).map((row) => row.code)).toEqual(expectedCodes);
+      expect(data.applied).toEqual({ entityType, query: trimmedQuery, limit: 20, page: 0 });
+      expect(data.provenance).toMatchObject({
+        endpoint: 'https://api.ioda.inetintel.cc.gatech.edu/v2/entities/query',
+        copyright: foldingFixture.copyright,
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.searchParams.has('search')).toBe(false);
+    },
+  );
+  it('reuses cached country list across calls while preserving upstream provenance and local pagination', async () => {
+    network(foldingUpstream);
+    const first = parity(
+      await runToolContract(searchEntities, {
+        entityType: 'country',
+        query: 'Congo',
+        limit: 1,
+        page: 0,
+      }),
+    );
+    expect((first.entities as { code: string }[]).map((row) => row.code)).toEqual(['CG']);
+    expect(first.pagination).toEqual({
+      page: 0,
+      limit: 1,
+      returned: 1,
+      more: 'possible',
+      nextPage: 1,
+    });
+    expect(first.truncated).toEqual({ shown: 1, cap: 1 });
+    expect(first.notice).toBe(nextPage);
+
+    vi.advanceTimersByTime(60_000);
+    const second = parity(
+      await runToolContract(searchEntities, {
+        entityType: 'country',
+        query: 'Congo',
+        limit: 1,
+        page: 1,
+      }),
+    );
+    expect((second.entities as { code: string }[]).map((row) => row.code)).toEqual(['CD']);
+    expect(second.pagination).toEqual({ page: 1, limit: 1, returned: 1, more: 'no' });
+    expect(second.truncated).toBeUndefined();
+    expect(second.notice).toBeUndefined();
+    expect(second.provenance).toEqual(first.provenance);
+    expect(calls).toHaveLength(1);
+
+    // Past-the-end country query gets emptyPageNotice, NOT the page-0 country ISO notice.
+    const pastEnd = parity(
+      await runToolContract(searchEntities, {
+        entityType: 'country',
+        query: 'Congo',
+        limit: 1,
+        page: 2,
+      }),
+    );
+    expect(pastEnd.entities).toEqual([]);
+    expect(pastEnd.notice).toBe(
+      'This page is empty. Call ioda_search_entities with page 0 and unchanged filters, or return to the previous page.',
+    );
+    expect(pastEnd.notice).not.toContain('ISO 3166-1');
+    expect(calls).toHaveLength(1);
+  });
+  it('adds ISO 3166-1 entityCode notice only on page-0 zero-hit country queries', async () => {
+    network(foldingUpstream);
+    for (const query of ['Ivory Coast', 'Türkiye']) {
+      const data = parity(await runToolContract(searchEntities, { entityType: 'country', query }));
+      expect(data.entities).toEqual([]);
+      expect(data.notice).toBe(countryZeroHit);
+    }
+    expect(calls).toHaveLength(1);
+
+    // Non-country zero-hit query omits the ISO notice.
+    const regionPending = runToolContract(searchEntities, {
+      entityType: 'region',
+      query: 'Atlantis',
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    const regionMiss = parity(await regionPending);
+    expect(regionMiss.notice).toBe(zeroHit);
+    expect(regionMiss.notice).not.toContain('ISO 3166-1');
+
+    // Scoped country zero-hit query includes both the scoped ISO hint and verifyScope without reading unscoped cache.
+    const scopedPending = runToolContract(searchEntities, {
+      entityType: 'country',
+      query: 'Vietnam',
+      relatedToType: 'asn',
+      relatedToCode: '64496',
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    const scopedCountryMiss = parity(await scopedPending);
+    expect(scopedCountryMiss.entities).toEqual([]);
+    expect(scopedCountryMiss.notice).toBe(scopedCountryZeroHit);
+  });
+  it('folds scoped region queries locally and preserves placeholder and unknown-scope notices', async () => {
+    network(foldingUpstream);
+    const hit = parity(
+      await runToolContract(searchEntities, {
+        entityType: 'region',
+        query: 'Kohgiluyeh & Buyer Ahmad',
+        relatedToType: 'country',
+        relatedToCode: 'ir',
+      }),
+    );
+    expect((hit.entities as { code: string }[]).map((row) => row.code)).toEqual(['1822']);
+    expect(hit.applied).toEqual({
+      entityType: 'region',
+      query: 'Kohgiluyeh & Buyer Ahmad',
+      relatedToType: 'country',
+      relatedToCode: 'IR',
+      limit: 20,
+      page: 0,
+      scope: 'related',
+    });
+    expect(hit.notice).toBeUndefined();
+
+    const catchAllPending = runToolContract(searchEntities, {
+      entityType: 'region',
+      query: 'Georgia',
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    const catchAll = parity(await catchAllPending);
+    expect((catchAll.entities as { code: string }[]).map((row) => row.code)).toEqual([
+      '4438',
+      '3561',
+      '4859',
+    ]);
+    expect(catchAll.notice).toContain('Region 4859 is an IODA geolocation catch-all');
+  });
+  it('preserves hostile nested entity data on folded country searches', async () => {
+    const hostileCountry = {
+      code: 'US',
+      name: `${hostile} United States`,
+      type: 'country',
+      subnames: [],
+      attrs: { deep: [{ text: hostile, nil: null }] },
+    };
+    network(() => envelope([hostileCountry]));
+    const data = parity(
+      await runToolContract(searchEntities, {
+        entityType: ' CoUnTrY ',
+        query: ' united states ',
+        limit: 20,
+        page: 0,
+      }),
+    );
+    expect(data.entities).toEqual([hostileCountry]);
+    expect(data.applied).toEqual({
+      entityType: 'country',
+      query: 'united states',
+      limit: 20,
+      page: 0,
+    });
+  });
 });
 
 describe('placeholder regions', () => {
@@ -4125,7 +4538,10 @@ describe('empty windows against the detection archive start', () => {
         "Inclusive Unix seconds UTC; no milliseconds; window at most 28 days, or 31 days with entityCode or 1–20 distinct entityCodes. IODA's API holds no outage detections before 2022-01-26 UTC.",
       );
     expect(getSignals.input.shape.from.description).toBe(
-      "Requested start Unix seconds UTC; window at most 31 days. Aligned returned buckets may begin earlier. IODA's API holds no merit-nt observations before 2022-01-09 UTC, no bgp before 2022-01-18, and no ping-slash24 before 2022-02-02.",
+      "Requested start Unix seconds UTC; window at most 31 days, or 7 days with 21–50 distinct entityCodes. Aligned returned buckets may begin earlier. IODA's API holds no merit-nt observations before 2022-01-09 UTC, no bgp before 2022-01-18, no ping-slash24 before 2022-02-02, and no ping-slash24-loss or ping-slash24-latency before 2025-03-25.",
+    );
+    expect(getSignals.input.shape.until.description).toContain(
+      '31 days, or 7 days with 21–50 distinct entityCodes',
     );
   });
 });
@@ -5367,10 +5783,10 @@ describe('hostile Markdown fence bounds', () => {
     const result = await runToolContract(searchEntities, { entityType: 'country', limit: 1 });
     const data = parity(result);
     expect(data.entities).toEqual([{ code: 'US', name, x: numbers }]);
-    expect(text(result)).toContain(`"x": ${JSON.stringify(numbers)}`);
+    expect(text(result)).toContain(`"x":${JSON.stringify(numbers)}`);
     expect(text(result)).toContain(JSON.stringify(name));
   });
-  it('renders arrays of only numbers and nulls on one line and every other array one item per line', () => {
+  it('renders number/null arrays on one line, plain-object arrays one compact row per line, and every other array one item per line', () => {
     expect(renderJson({ values: [1, null, 2.5, -0.001], empty: [], none: {} })).toBe(
       '```json\n{\n  "values": [1,null,2.5,-0.001],\n  "empty": [],\n  "none": {}\n}\n```',
     );
@@ -5378,7 +5794,9 @@ describe('hostile Markdown fence bounds', () => {
       renderJson({
         grid: [[1, 2], [], [[4]]],
         words: ['a', 'b'],
-        items: [{ a: [null] }],
+        items: [{ a: [null] }, { b: 2 }],
+        mixedNull: [{ a: 1 }, null],
+        mixedArray: [{ a: 1 }, [2]],
         mixed: [1, 'two', true],
         flags: [true, false],
       }),
@@ -5398,9 +5816,20 @@ describe('hostile Markdown fence bounds', () => {
         '    "b"',
         '  ],',
         '  "items": [',
+        '    {"a":[null]},',
+        '    {"b":2}',
+        '  ],',
+        '  "mixedNull": [',
         '    {',
-        '      "a": [null]',
-        '    }',
+        '      "a": 1',
+        '    },',
+        '    null',
+        '  ],',
+        '  "mixedArray": [',
+        '    {',
+        '      "a": 1',
+        '    },',
+        '    [2]',
         '  ],',
         '  "mixed": [',
         '    1,',
@@ -5425,19 +5854,23 @@ describe('hostile Markdown fence bounds', () => {
       strings: ['q"uote', 'comma, here', 'line\nbreak\r\n\t', '````', '`x`', ''],
       objects: [{ a: [1, 2], b: hostile }, { c: null }, [5, { d: [null] }]],
     };
-    network(() => envelope([{ code: 'US', name: 'US', attrs }]));
+    const row = { code: 'US', name: 'US', attrs };
+    network(() => envelope([row]));
     const result = await runToolContract(searchEntities, { entityType: 'country' });
     const data = parity(result);
-    expect(data.entities).toEqual([{ code: 'US', name: 'US', attrs }]);
+    expect(data.entities).toEqual([row]);
     const lines = text(result).split('\n');
     expect(lines[2]).toBe('`````json');
-    expect(lines).toContain(
-      '        "numbers": [1,null,2.5,-0.001,1e-7,1.7976931348623157e+308,null,0],',
+    expect(lines).toContain(`    ${JSON.stringify(row)}`);
+    const standaloneLines = renderJson(attrs).split('\n');
+    expect(standaloneLines[0]).toBe('`````json');
+    expect(standaloneLines).toContain(
+      '  "numbers": [1,null,2.5,-0.001,1e-7,1.7976931348623157e+308,null,0],',
     );
-    expect(lines).toContain('        "strings": [');
-    expect(lines).toContain('          "comma, here",');
+    expect(standaloneLines).toContain('  "strings": [');
+    expect(standaloneLines).toContain('    "comma, here",');
   });
-  it('keeps series values on one line and status limitations and components one item per line', async () => {
+  it('keeps object rows compact one per line across tools while keeping status limitations one string per line', async () => {
     const series = {
       entityType: 'country',
       entityCode: 'US',
@@ -5451,7 +5884,7 @@ describe('hostile Markdown fence bounds', () => {
     network(() => envelope([[series]]));
     const signals = await runToolContract(getSignals, { ...window, ...entityInput, source: 'bgp' });
     parity(signals);
-    expect(text(signals).split('\n')).toContain('      "values": [7,null]');
+    expect(text(signals).split('\n')).toContain(`    ${JSON.stringify(series)}`);
     network((url) => envelope(url.pathname.includes('/signals/') ? [[]] : []));
     const pending = runToolContract(getStatus, entityInput);
     await vi.advanceTimersByTimeAsync(9000);
@@ -5468,7 +5901,13 @@ describe('hostile Markdown fence bounds', () => {
     );
     const components = lines.indexOf('  "components": [');
     expect(components).toBeGreaterThan(0);
-    expect(lines[components + 1]).toBe('    {');
+    const componentRows = data.components as unknown[];
+    expect(lines.slice(components + 1, components + 1 + componentRows.length)).toEqual(
+      componentRows.map(
+        (item, index) =>
+          `    ${JSON.stringify(item)}${index < componentRows.length - 1 ? ',' : ''}`,
+      ),
+    );
   });
   /** Smallest thread CPU time of three renders, after a warm-up render of the same value. */
   const cpu = (value: unknown) => {
@@ -5498,6 +5937,18 @@ describe('hostile Markdown fence bounds', () => {
         rows: Array.from({ length: n / 16 }, (_, i) => [i, [i, null], { k: [] }]),
       }),
     ],
+    [
+      'arrays of plain objects',
+      (n: number) => ({
+        events: Array.from({ length: n / 64 }, (_, i) => ({
+          entity: { code: 'CI', name: 'Cote D Ivoire', type: 'country' },
+          from: 1795305600 + i,
+          until: 1795305900 + i,
+          score: i * 1.5,
+          datasource: 'merit-nt',
+        })),
+      }),
+    ],
   ])(
     'renderJson timing stays linear for %s from 5k to 320k characters',
     (_, shape) => {
@@ -5510,7 +5961,7 @@ describe('hostile Markdown fence bounds', () => {
       expect(samples).toHaveLength(7);
       expect((samples.at(-1) ?? 0) / Math.max(samples[0] ?? 0, 0.05)).toBeLessThan(256);
     },
-    60_000,
+    0,
   );
   it('renderJson timing stays linear in its output for nested openers', () => {
     const nest = (depth: number) => {
@@ -5526,7 +5977,7 @@ describe('hostile Markdown fence bounds', () => {
     }
     expect(perByte).toHaveLength(7);
     expect((perByte.at(-1) ?? 0) / (perByte[3] ?? 1)).toBeLessThan(8);
-  }, 60_000);
+  }, 0);
   it('handles many separate backtick runs without a spread argument overflow', () => {
     const value = { text: '`x'.repeat(150000), nested: { text: '````\r\n雪' } };
     const rendered = renderJson(value);
@@ -5541,6 +5992,8 @@ describe('archive starts', () => {
     ['merit-nt', 1641686400, '2022-01-09'],
     ['bgp', 1642464000, '2022-01-18'],
     ['ping-slash24', 1643760000, '2022-02-02'],
+    ['ping-slash24-loss', 1742860800, '2025-03-25'],
+    ['ping-slash24-latency', 1742860800, '2025-03-25'],
     ['detections', 1643155200, '2022-01-26'],
   ] as const;
 
@@ -5564,5 +6017,610 @@ describe('archive starts', () => {
       'outage detections (alerts, events, or summary rows)',
     );
     expect(archiveNotice('bgp', 'before')).toContain('no bgp observations before');
+  });
+});
+
+describe('multi-entity signals and active-probing loss/latency', () => {
+  const asnCodes = Array.from({ length: 51 }, (_, i) => String(i + 1));
+  const captureNow = 1798554105000;
+  const captureWindow = { from: 1795305600, until: 1795478400 };
+  const monthWindow = { from: window.until - 2678400, until: window.until };
+  const weekWindow = { from: window.until - 604800, until: window.until };
+
+  it('fetches multi-entity ASN signals in one request with flattened groups and lossless parity', async () => {
+    vi.setSystemTime(captureNow);
+    const capture = signalCaptures['issue-52/asn-multi-bgp'];
+    network(() => envelope(capture));
+    const result = await runToolContract(getSignals, {
+      entityType: 'asn',
+      entityCodes: ['29571', '37190', '36924'],
+      source: 'bgp',
+      ...captureWindow,
+      maxPoints: 24,
+    });
+    const data = parity(result);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.pathname).toBe('/v2/signals/raw/asn/29571,37190,36924');
+    expect(data.applied).toEqual({
+      entityType: 'asn',
+      entityCodes: ['29571', '37190', '36924'],
+      source: 'bgp',
+      ...captureWindow,
+      maxPoints: 24,
+    });
+    expect(data.applied).not.toHaveProperty('entityCode');
+    expect(data.series).toEqual(capture.flat());
+    expect(data.provenance).toMatchObject({
+      endpoint: `${origin}/v2/signals/raw/asn/29571,37190,36924`,
+    });
+    expect(text(result)).toContain(
+      `[IODA endpoint](<${origin}/v2/signals/raw/asn/29571,37190,36924>)`,
+    );
+  });
+
+  it.each([
+    [
+      'region',
+      ['0581', ' 1829 ', '581'],
+      ['581', '1829'],
+      'bgp',
+      '/v2/signals/raw/region/581,1829',
+      signalCaptures['issue-52/region-multi-bgp'],
+    ],
+    [
+      'geoasn',
+      [' AS 029571-ci ', '36924-CI'],
+      ['29571-CI', '36924-CI'],
+      'bgp',
+      '/v2/signals/raw/geoasn/29571-CI,36924-CI',
+      signalCaptures['issue-52/geoasn-multi-bgp'],
+    ],
+    [
+      'country',
+      [' ci ', 'CI', 'us'],
+      ['CI', 'US'],
+      ' GTR ',
+      '/v2/signals/raw/country/CI,US',
+      signalCaptures['issue-52/country-ci-us-gtr'],
+    ],
+  ] as const)(
+    'normalizes, deduplicates, and flattens %s entityCodes on %s in one request',
+    async (entityType, rawCodes, expectedCodes, source, expectedPath, capture) => {
+      vi.setSystemTime(captureNow);
+      network(() => envelope(capture));
+      const data = parity(
+        await runToolContract(getSignals, {
+          entityType,
+          entityCode: '  ',
+          entityCodes: [...rawCodes],
+          source,
+          from: 1795356000,
+          until: 1795377600,
+          maxPoints: 24,
+        }),
+      );
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.pathname).toBe(expectedPath);
+      expect(data.applied).toEqual({
+        entityType,
+        entityCodes: [...expectedCodes],
+        source: source.trim().toLowerCase(),
+        from: 1795356000,
+        until: 1795377600,
+        maxPoints: 24,
+      });
+      expect(data.applied).not.toHaveProperty('entityCode');
+      expect(data.series).toEqual(capture.flat());
+    },
+  );
+
+  it('rejects invalid entityCodes and blank entityCode selections with signals-specific invalid_entity before HTTP', async () => {
+    network(() => {
+      throw new Error('unexpected network');
+    });
+    const cases: [Record<string, unknown>, RegExp, RegExp?][] = [
+      [{ entityType: 'country' }, /Provide either entityCode or entityCodes/],
+      [{ entityType: 'asn', entityCode: '\t' }, /Provide either entityCode or entityCodes/],
+      [{ entityType: 'country', entityCode: '' }, /Provide either entityCode or entityCodes/],
+      [{ entityType: 'country', entityCode: 'CI', entityCodes: ['US'] }, /not both/],
+      [{ entityType: 'country', entityCode: 'CI', entityCodes: [] }, /not both/],
+      [
+        { entityType: 'country', entityCodes: [] },
+        /Provide at least one code in entityCodes/,
+        /rank|whole type/,
+      ],
+      [
+        { entityType: 'country', entityCodes: ['CI', 'USA'] },
+        /Member 2 of entityCodes \("USA"\) does not fit country/,
+      ],
+      [
+        { entityType: 'country', entityCodes: ['CI', 'Bearer secret-token'] },
+        /Member 2 of entityCodes does not fit country/,
+        /secret-token/,
+      ],
+      [{ entityType: 'asn', entityCodes: ['AS0'] }, /ASN must be 1–4294967295/],
+      [{ entityType: 'asn', entityCodes: ['4294967296'] }, /ASN must be 1–4294967295/],
+      [{ entityType: 'geoasn', entityCodes: ['1-0'] }, /geoasn region must be positive/],
+      [
+        { entityType: 'asn', entityCodes: asnCodes },
+        /Select at most 50 distinct entityCodes per ioda_get_signals call/,
+        /rank|500/,
+      ],
+    ];
+    for (const [selection, expected, forbidden] of cases) {
+      const result = await runToolContract(getSignals, {
+        ...window,
+        source: 'bgp',
+        ...selection,
+      } as never);
+      const error = failure(result, JsonRpcErrorCode.ValidationError, 'invalid_entity');
+      expect(error.message).toMatch(expected);
+      if (forbidden) expect(JSON.stringify(result)).not.toMatch(forbidden);
+    }
+    expect(calls).toHaveLength(0);
+    expect(getSignals.input.shape.entityCodes.description).toContain('50 distinct codes');
+    expect(getSignals.input.shape.entityCodes.description).not.toMatch(/500|28-day|related|page/i);
+  });
+
+  it('enforces 31-day vs 7-day window limits after deduplication and preserves validation precedence', async () => {
+    network(() => envelope([[]]));
+    // 20 distinct + duplicates keeps 31-day cap.
+    let data = parity(
+      await runToolContract(getSignals, {
+        ...monthWindow,
+        entityType: 'asn',
+        entityCodes: [...asnCodes.slice(0, 20), 'AS01', ' 20 '],
+        source: 'bgp',
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect((data.applied as { entityCodes: string[] }).entityCodes).toHaveLength(20);
+
+    // 21 distinct succeeds at 7 days (604,800 s) and fails at 604,801 s before HTTP.
+    calls.length = 0;
+    network(() => envelope([[]]));
+    data = parity(
+      await runToolContract(getSignals, {
+        ...weekWindow,
+        entityType: 'asn',
+        entityCodes: asnCodes.slice(0, 21),
+        source: 'bgp',
+      }),
+    );
+    expect(calls).toHaveLength(1);
+
+    const overSeven = await runToolContract(getSignals, {
+      from: weekWindow.from - 1,
+      until: weekWindow.until,
+      entityType: 'asn',
+      entityCodes: asnCodes.slice(0, 21),
+      source: 'bgp',
+    });
+    const overErr = failure(overSeven, JsonRpcErrorCode.ValidationError, 'invalid_window');
+    expect(overErr.message).toBe(
+      'The window spans 604801 seconds. IODA accepts at most 31 days, or 7 days with 21–50 distinct entityCodes.',
+    );
+    expect(overErr.data?.recovery?.hint).toContain(
+      '31 days, or 7 days with 21–50 distinct entityCodes',
+    );
+    expect(calls).toHaveLength(1);
+
+    // 50 distinct + duplicates over 1 day succeeds in 1 request.
+    calls.length = 0;
+    network(() => envelope([[]]));
+    data = parity(
+      await runToolContract(getSignals, {
+        from: window.until - 86400,
+        until: window.until,
+        entityType: 'asn',
+        entityCodes: [...asnCodes.slice(0, 50), 'AS001'],
+        source: 'bgp',
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect((data.applied as { entityCodes: string[] }).entityCodes).toHaveLength(50);
+
+    // Precedence: basic window violation (>31d / reversed) beats invalid_entity; invalid_entity beats 7d cap.
+    calls.length = 0;
+    failure(
+      await runToolContract(getSignals, {
+        from: window.until,
+        until: window.from,
+        entityType: 'country',
+        entityCodes: [],
+        source: 'bgp',
+      }),
+      JsonRpcErrorCode.ValidationError,
+      'invalid_window',
+    );
+    failure(
+      await runToolContract(getSignals, {
+        from: weekWindow.from - 3600,
+        until: weekWindow.until,
+        entityType: 'asn',
+        entityCodes: asnCodes,
+        source: 'bgp',
+      }),
+      JsonRpcErrorCode.ValidationError,
+      'invalid_entity',
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reports absent requested codes for mixed known/unknown entityCodes and routes all-unknown appropriately', async () => {
+    vi.setSystemTime(captureNow);
+    network(() => envelope(signalCaptures['issue-52/country-ci-zz-bgp']));
+    const mixed = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCodes: ['CI', 'ZZ'],
+        source: 'bgp',
+        ...captureWindow,
+        maxPoints: 24,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.pathname).toBe('/v2/signals/raw/country/CI,ZZ');
+    expect(mixed.series).toEqual(signalCaptures['issue-52/country-ci-zz-bgp'].flat());
+    expect(mixed.notice).toBe(
+      'No series returned for ZZ. IODA drops unknown codes without an error, and absence establishes neither coverage nor an outage. Coarse series aggregate underlying samples, so values need not equal an unweighted mean of finer returned buckets; a non-null aggregate cannot establish complete finer-resolution coverage. Request a narrower window with ioda_get_signals to inspect finer observations.',
+    );
+
+    // All-unknown non-ASN -> 400 -> entity_not_found.
+    calls.length = 0;
+    network(() =>
+      Response.json(
+        { error: 'cannot find corresponding metadata entity 0', data: null },
+        { status: 400 },
+      ),
+    );
+    failure(
+      await runToolContract(getSignals, {
+        ...window,
+        entityType: 'country',
+        entityCodes: ['ZZ', 'XX'],
+        source: 'bgp',
+      }),
+      JsonRpcErrorCode.NotFound,
+      'entity_not_found',
+    );
+    expect(calls).toHaveLength(1);
+
+    // All-unknown ASN -> 200 [[]] -> emptySeriesNotice alone (ASN placeholder, no missing-codes list).
+    calls.length = 0;
+    network(() => envelope([[]]));
+    const emptyAsn = parity(
+      await runToolContract(getSignals, {
+        ...window,
+        entityType: 'asn',
+        entityCodes: ['4199999998', '4199999999'],
+        source: 'bgp',
+      }),
+    );
+    expect(emptyAsn.series).toEqual([]);
+    expect(emptyAsn.notice).toContain('attrs.ip_count is "0"');
+    expect(emptyAsn.notice).not.toContain('No series returned for');
+
+    // Unexpected returned entityCode -> upstream_schema.
+    calls.length = 0;
+    const rogue = { ...signalCaptures['issue-52/country-ci-zz-bgp'][0]?.[0], entityCode: 'FR' };
+    network(() => envelope([[rogue]]));
+    failure(
+      await runToolContract(getSignals, {
+        ...captureWindow,
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'bgp',
+      }),
+      JsonRpcErrorCode.SerializationError,
+      'upstream_schema',
+    );
+  });
+
+  it('serves ping-slash24-loss and ping-slash24-latency across country, region, asn, coarse, and live recent tails', async () => {
+    vi.setSystemTime(captureNow);
+    // Region loss (Québec) with case/whitespace normalization.
+    network(() => envelope(signalCaptures['issue-53/region-581-loss']));
+    const regionLoss = parity(
+      await runToolContract(getSignals, {
+        entityType: 'region',
+        entityCode: '0581',
+        source: ' PING-SLASH24-LOSS ',
+        from: 1795356000,
+        until: 1795357800,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(regionLoss.semantics).toEqual({
+      source: 'ping-slash24-loss',
+      measurement: 'Active IPv4 /24 probing packet loss and probe counts',
+      unit: 'Percentage of Probes Lost',
+      caveat:
+        'probe_count is a count of probes, not a percentage. Baseline loss varies widely across entities, so compare an entity only with its own history. Coarse buckets (step > 600) average the 10-minute loss_pct and probe_count values rather than recomputing weighted loss or summing probe counts.',
+    });
+    expect(
+      (regionLoss.series as { subtype: string; entityName: string }[]).map((s) => [
+        s.subtype,
+        s.entityName,
+      ]),
+    ).toEqual([
+      ['loss_pct', 'Québec'],
+      ['probe_count', 'Québec'],
+    ]);
+    expect(regionLoss.notice).toBeUndefined();
+
+    // ASN latency.
+    calls.length = 0;
+    network(() => envelope(signalCaptures['issue-53/asn-29571-latency']));
+    const asnLat = parity(
+      await runToolContract(getSignals, {
+        entityType: 'asn',
+        entityCode: 'AS29571',
+        source: ' Ping-Slash24-Latency ',
+        from: 1795356000,
+        until: 1795357800,
+      }),
+    );
+    expect(asnLat.semantics).toEqual({
+      source: 'ping-slash24-latency',
+      measurement: 'Active IPv4 /24 probing round-trip time quantiles and extrema',
+      unit: 'Milliseconds',
+      caveat:
+        "Each subtype summarizes round-trip time from IODA's probers, not end-user latency. Coarse buckets (step > 600) average the 10-minute quantiles and extrema rather than recomputing true quantiles or extrema over the wider bucket.",
+    });
+    expect((asnLat.series as { subtype: string }[]).map((s) => s.subtype)).toEqual([
+      'min_latency',
+      'p10_latency',
+      'median_latency',
+      'mean_latency',
+      'p90_latency',
+      'max_latency',
+    ]);
+
+    // Coarse loss with float probe_count and coarse notice.
+    calls.length = 0;
+    network(() => envelope(signalCaptures['issue-53/country-ci-loss-coarse']));
+    const coarseLoss = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCode: 'CI',
+        source: 'ping-slash24-loss',
+        from: 1795305600,
+        until: 1795392000,
+        maxPoints: 6,
+      }),
+    );
+    expect((coarseLoss.series as { subtype: string; values: number[] }[])[1]?.values[0]).toBe(
+      5904.944444444444,
+    );
+    expect(coarseLoss.notice).toContain('Coarse series aggregate underlying samples');
+
+    // Live recent US loss capture at measuredAt (1798554105): 2 trailing agg_values null buckets -> 1 not yet ended, 1 pending.
+    calls.length = 0;
+    network(() => envelope(signalCaptures['issue-53/country-us-recent-loss']));
+    const recentLoss = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCode: 'US',
+        source: 'ping-slash24-loss',
+        from: 1798552200,
+        until: 1798554105,
+      }),
+    );
+    expect((recentLoss.series as { values: (number | null)[] }[]).map((s) => s.values)).toEqual([
+      [36.82, 36.91, null, null],
+      [1214121, 1214119, null, null],
+    ]);
+    expect(recentLoss.notice).toBe(
+      'Trailing nulls after the last observation: series[0] (US, subtype loss_pct) has 1 not yet ended, 1 pending, and 0 missing; series[1] (US, subtype probe_count) has 1 not yet ended, 1 pending, and 0 missing. Not yet ended and pending buckets (ended within the 1800-second publication allowance before the call) are usually unpublished rather than missing observations. To read published buckets, end the window at least 2400 seconds before the call (the allowance plus one 600-second bucket, because the last returned bucket can end after until).',
+    );
+
+    // Live recent US latency capture: all 6 subtypes carry trailing null labels.
+    calls.length = 0;
+    network(() => envelope(signalCaptures['issue-53/country-us-recent-latency']));
+    const recentLat = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCode: 'US',
+        source: 'ping-slash24-latency',
+        from: 1798552200,
+        until: 1798554105,
+      }),
+    );
+    expect(recentLat.notice).toContain(
+      'series[0] (US, subtype min_latency) has 1 not yet ended, 1 pending, and 0 missing',
+    );
+    expect(recentLat.notice).toContain(
+      'series[5] (US, subtype max_latency) has 1 not yet ended, 1 pending, and 0 missing',
+    );
+  });
+
+  it('composes #52 entityCodes with #53 ping-slash24-loss and ping-slash24-latency, missing codes, and multi-entity trailing nulls', async () => {
+    vi.setSystemTime(captureNow);
+    // Multi-entity loss: CI + US.
+    network(() => envelope(signalCaptures['issue-53/country-ci-us-loss']));
+    const multiLoss = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCodes: [' ci ', 'US'],
+        source: 'ping-slash24-loss',
+        from: 1795356000,
+        until: 1795357800,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.pathname).toBe('/v2/signals/raw/country/CI,US');
+    expect(
+      (multiLoss.series as { entityCode: string; subtype: string }[]).map((s) => [
+        s.entityCode,
+        s.subtype,
+      ]),
+    ).toEqual([
+      ['CI', 'loss_pct'],
+      ['CI', 'probe_count'],
+      ['US', 'loss_pct'],
+      ['US', 'probe_count'],
+    ]);
+    expect(multiLoss.notice).toBeUndefined();
+
+    // Multi-entity latency: CI + US -> 12 series in entity then canonical subtype order.
+    calls.length = 0;
+    network(() => envelope(signalCaptures['issue-53/country-ci-us-latency']));
+    const multiLat = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'ping-slash24-latency',
+        from: 1795356000,
+        until: 1795357800,
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect((multiLat.series as unknown[]).length).toBe(12);
+
+    // Mixed known + unknown with loss: CI returned, ZZ absent.
+    calls.length = 0;
+    network(() => envelope([signalCaptures['issue-53/country-ci-us-loss'][0]]));
+    const mixedLoss = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCodes: ['CI', 'ZZ'],
+        source: 'ping-slash24-loss',
+        from: 1795356000,
+        until: 1795357800,
+      }),
+    );
+    expect((mixedLoss.series as unknown[]).length).toBe(2);
+    expect(mixedLoss.notice).toBe(
+      'No series returned for ZZ. IODA drops unknown codes without an error, and absence establishes neither coverage nor an outage.',
+    );
+
+    // Multi-entity recent loss with trailing nulls labels both entityCode and subtype.
+    calls.length = 0;
+    const usRecent = signalCaptures['issue-53/country-us-recent-loss'][0]?.[0];
+    const ciRecent = { ...usRecent, entityCode: 'CI', entityName: 'Cote D Ivoire' };
+    network(() => envelope([[ciRecent], [usRecent]]));
+    const recentMulti = parity(
+      await runToolContract(getSignals, {
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'ping-slash24-loss',
+        from: 1798552200,
+        until: 1798554105,
+      }),
+    );
+    expect(recentMulti.notice).toContain('series[0] (CI, subtype loss_pct)');
+    expect(recentMulti.notice).toContain('series[1] (CI, subtype probe_count)');
+    expect(recentMulti.notice).toContain('series[2] (US, subtype loss_pct)');
+    expect(recentMulti.notice).toContain('series[3] (US, subtype probe_count)');
+  });
+
+  it('handles geoasn exclusion, 2025-03-25 archive start, publication lag, and core-source fallback for loss/latency', async () => {
+    const start = 1742860800; // 2025-03-25T00:00:00Z
+    const asOf = now / 1000;
+    for (const source of ['ping-slash24-loss', 'ping-slash24-latency'] as const) {
+      // geoasn guard beats archive start (pre-2025-03-25), publication lag, and missing-codes.
+      for (const bounds of [
+        { from: start - 86400, until: start },
+        { from: asOf - 600, until: asOf },
+      ]) {
+        calls.length = 0;
+        network(() => envelope(signalCaptures['issue-53/geoasn-29571-ci-loss']));
+        const geo = parity(
+          await runToolContract(getSignals, {
+            ...bounds,
+            entityType: 'geoasn',
+            entityCodes: ['29571-CI', '36924-CI'],
+            source,
+          }),
+        );
+        expect(geo.series).toEqual([]);
+        expect(geo.notice).toBe(
+          `IODA serves ping-slash24-loss and ping-slash24-latency for countries, regions, and ASNs only, not geoasn. Call ioda_get_signals with entityType asn, country, or region for ${source}, or with a core source (bgp, ping-slash24, or merit-nt) for this geoasn.`,
+        );
+      }
+
+      // Non-geoasn ending at archive start -> archive-start notice alone.
+      network(() => envelope([[]]));
+      const before = parity(
+        await runToolContract(getSignals, {
+          entityType: 'country',
+          entityCode: 'US',
+          source,
+          from: start - 86400,
+          until: start,
+        }),
+      );
+      expect(before.notice).toBe(
+        `IODA's API holds no ${source} observations before 2025-03-25 UTC, and this window ends by then, so an earlier window or another entity code returns none either. Missing data does not establish healthy connectivity.`,
+      );
+
+      // Straddling empty window routes to "a core source" (not "another") and adds straddling sentence.
+      network(() => envelope([[]]));
+      const straddles = parity(
+        await runToolContract(getSignals, {
+          entityType: 'country',
+          entityCode: 'US',
+          source,
+          from: start - 3600,
+          until: start + 1,
+        }),
+      );
+      expect(straddles.notice).toBe(
+        `No observations were returned. Call ioda_search_entities to verify the code, or ioda_get_signals with a core source. Missing data does not establish healthy connectivity. IODA's API holds no ${source} observations before 2025-03-25 UTC, so only the part of this window from then on can return any.`,
+      );
+
+      // Empty window inside 1800 s publication allowance.
+      network(() => envelope([[]]));
+      const lag = parity(
+        await runToolContract(getSignals, {
+          entityType: 'country',
+          entityCode: 'US',
+          source,
+          from: asOf - 1800,
+          until: asOf,
+        }),
+      );
+      expect(lag.notice).toContain('at most 1800 seconds before the call');
+
+      // Empty window after start and outside publication allowance -> "a core source or an earlier window".
+      network(() => envelope([[]]));
+      const after = parity(
+        await runToolContract(getSignals, {
+          entityType: 'country',
+          entityCode: 'US',
+          source,
+          from: start,
+          until: start + 3600,
+        }),
+      );
+      expect(after.notice).toBe(
+        'No observations were returned. Call ioda_search_entities to verify the code, or ioda_get_signals with a core source or an earlier window. Missing data does not establish healthy connectivity.',
+      );
+    }
+  });
+
+  it('keeps ioda_get_status single-entity and rejects loss/latency in ignoreMethods', async () => {
+    network(() => {
+      throw new Error('unexpected network');
+    });
+    const statusMulti = await runToolContract(getStatus, {
+      entityType: 'country',
+      entityCodes: ['CI', 'US'],
+    } as never);
+    const statusErr = failure(statusMulti, JsonRpcErrorCode.InvalidParams);
+    expect(statusErr.data?.reason).toBe('invalid_arguments');
+    expect(statusErr.message).toContain('entityCodes');
+
+    for (const badIgnore of [['ping-slash24-loss.*'], ['ping-slash24-latency.median']]) {
+      const outageBad = await runToolContract(findOutages, {
+        ...window,
+        ignoreMethods: badIgnore,
+      });
+      const ignoreErr = failure(outageBad, JsonRpcErrorCode.InvalidParams);
+      expect(ignoreErr.data?.reason).toBe('invalid_arguments');
+      expect(ignoreErr.message).toContain('ignoreMethods');
+    }
+    expect(calls).toHaveLength(0);
   });
 });

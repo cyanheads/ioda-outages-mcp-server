@@ -7,8 +7,15 @@ import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
 import { ErrorHandler, logger } from '@cyanheads/mcp-ts-core/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recoveryFor } from '../../src/services/ioda/errors.js';
-import { IodaService } from '../../src/services/ioda/ioda-service.js';
+import {
+  foldEntityName,
+  IodaService,
+  STATUS_REQUESTS,
+} from '../../src/services/ioda/ioda-service.js';
 import type { StatusEvidence } from '../../src/services/ioda/schemas.js';
+import foldingFixture from '../fixtures/entities-folding.json' with { type: 'json' };
+import batchCaptures from '../fixtures/outages-status-batch.json' with { type: 'json' };
+import signalCaptures from '../fixtures/signals-batch.json' with { type: 'json' };
 
 const input = { entityType: 'country' as const, page: 0, limit: 1 };
 const instances: IodaService[] = [];
@@ -207,7 +214,9 @@ describe('network seam', () => {
     const fetcher = vi.fn(async (_request: URL | string) => envelope([event]));
     const result = await service(fetcher).getEvents(request, createMockContext(), budget());
     expect(result.events).toEqual([event]);
-    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.has('orderBy')).toBe(false);
+    const eventsUrl = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(eventsUrl.searchParams.has('orderBy')).toBe(false);
+    expect(eventsUrl.searchParams.get('overall')).toBe('false');
     const alerts = await service(async () => envelope([alert])).getAlerts(
       { from: 1000, until: 2000, page: 0, limit: 1, extendWindowSeconds: 0 },
       createMockContext(),
@@ -494,29 +503,36 @@ describe('network seam', () => {
   });
   /** IODA matches `search` as `name ILIKE '%' || search || '%'`, where backslash escapes. */
   it.each([
-    ['%', '\\%'],
-    ['_', '\\_'],
-    ['i_an', 'i\\_an'],
-    ['Telegram_Messenger', 'Telegram\\_Messenger'],
-    ['ir\\an', 'ir\\\\an'],
-    ['\\%_\\', '\\\\\\%\\_\\\\'],
-    ['Iran (Islamic', 'Iran (Islamic'],
-  ])('sends query %j as the literal ILIKE substring %j', async (query, search) => {
-    const fetcher = vi.fn(async (request: URL | string) => {
-      const url = new URL(String(request));
-      if (
-        url.hostname !== 'api.ioda.inetintel.cc.gatech.edu' ||
-        url.pathname !== '/v2/entities/query'
-      )
-        throw new Error(`Unmocked IODA request: ${url.href}`);
-      return envelope([]);
-    });
-    await service(fetcher).searchEntities({ ...input, query }, createMockContext(), budget());
-    expect(fetcher).toHaveBeenCalledOnce();
-    const sent = new URL(String(fetcher.mock.calls[0]?.[0])).searchParams;
-    expect(sent.get('search')).toBe(search);
-    expect(sent.get('entityType')).toBe('country');
-  });
+    ['asn', '%', '\\%'],
+    ['asn', '_', '\\_'],
+    ['asn', 'i_an', 'i\\_an'],
+    ['asn', 'Telegram_Messenger', 'Telegram\\_Messenger'],
+    ['asn', 'ir\\an', 'ir\\\\an'],
+    ['geoasn', '\\%_\\', '\\\\\\%\\_\\\\'],
+    ['geoasn', 'Iran (Islamic', 'Iran (Islamic'],
+  ] as const)(
+    'sends %s query %j as the literal ILIKE substring %j',
+    async (entityType, query, search) => {
+      const fetcher = vi.fn(async (request: URL | string) => {
+        const url = new URL(String(request));
+        if (
+          url.hostname !== 'api.ioda.inetintel.cc.gatech.edu' ||
+          url.pathname !== '/v2/entities/query'
+        )
+          throw new Error(`Unmocked IODA request: ${url.href}`);
+        return envelope([]);
+      });
+      await service(fetcher).searchEntities(
+        { ...input, entityType, query },
+        createMockContext(),
+        budget(),
+      );
+      expect(fetcher).toHaveBeenCalledOnce();
+      const sent = new URL(String(fetcher.mock.calls[0]?.[0])).searchParams;
+      expect(sent.get('search')).toBe(search);
+      expect(sent.get('entityType')).toBe(entityType);
+    },
+  );
   it('sends no search parameter without a query', async () => {
     const fetcher = vi.fn(async (request: URL | string) => {
       const url = new URL(String(request));
@@ -1290,4 +1306,1200 @@ describe('upstream timeout recovery', () => {
       },
     });
   });
+});
+describe('status collection limits and ordering (#49)', () => {
+  const asOf = 1795392000;
+  const ciRequest = { entityType: 'country' as const, entityCode: 'CI', asOf, lookbackHours: 24 };
+
+  it('requests newest-first events at limit 1000 and alerts at limit 1600 in 5 exchanges', async () => {
+    expect(STATUS_REQUESTS).toEqual({
+      events: {
+        limit: 1000,
+        page: 0,
+        order: 'time_desc',
+        includeAlerts: false,
+        extendWindowSeconds: 1209600,
+      },
+      alerts: { limit: 1600, page: 0, extendWindowSeconds: 0 },
+      signals: { maxPoints: 2000 },
+    });
+    const ciEvents = batchCaptures['events-ci-24h-desc'];
+    const ciAlerts = batchCaptures['alerts-ci-24h'];
+    const fetcher = statusFetch(
+      {
+        events: () => envelope(ciEvents),
+        alerts: () => envelope(ciAlerts),
+        bgp: noSeries,
+        'ping-slash24': noSeries,
+        'merit-nt': noSeries,
+      },
+      '/v2/signals/raw/country/CI',
+    );
+    const { value } = (await settle(
+      service(fetcher).getStatusEvidence(ciRequest, createMockContext(), budget()),
+    )) as { value: StatusEvidence };
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    const urls = fetcher.mock.calls.map(([req]) => new URL(String(req)));
+    expect(Object.fromEntries(urls[0]?.searchParams ?? [])).toEqual({
+      from: String(asOf - 86400),
+      until: String(asOf),
+      entityType: 'country',
+      entityCode: 'CI',
+      includeAlerts: 'false',
+      extendWindow: '1209600',
+      format: 'ioda',
+      overall: 'false',
+      orderBy: 'time/desc',
+      limit: '1000',
+      page: '0',
+    });
+    expect(Object.fromEntries(urls[1]?.searchParams ?? [])).toEqual({
+      from: String(asOf - 86400),
+      until: String(asOf),
+      entityType: 'country',
+      entityCode: 'CI',
+      extendWindow: '0',
+      limit: '1600',
+      page: '0',
+    });
+    expect(urls.slice(2).map((u) => u.searchParams.get('maxPoints'))).toEqual([
+      '2000',
+      '2000',
+      '2000',
+    ]);
+    expect(value.events?.items).toEqual(ciEvents);
+    expect(value.events?.items[0]).toMatchObject({
+      from: 1795378320,
+      score: 120666.66666666669,
+    });
+    expect(value.events?.pagination).toEqual({ page: 0, limit: 1000, returned: 41, more: 'no' });
+    expect(value.alerts?.items).toEqual(ciAlerts);
+    expect(value.alerts?.pagination).toEqual({ page: 0, limit: 1600, returned: 81, more: 'no' });
+    expect(value.limitations.some((line) => line.includes('may be incomplete'))).toBe(false);
+  });
+
+  it('adds full-page continuation limitations with limit 1000 order time_desc and alert limit 1600', async () => {
+    const sampleEvent = batchCaptures['events-ci-24h-desc'][0];
+    const sampleAlert = batchCaptures['alerts-ci-24h'][0];
+    const fetcher = statusFetch(
+      {
+        events: () => envelope(Array.from({ length: 1000 }, () => sampleEvent)),
+        alerts: () => envelope(Array.from({ length: 1600 }, () => sampleAlert)),
+        bgp: noSeries,
+        'ping-slash24': noSeries,
+        'merit-nt': noSeries,
+      },
+      '/v2/signals/raw/country/CI',
+    );
+    const { value } = (await settle(
+      service(fetcher).getStatusEvidence(ciRequest, createMockContext(), budget()),
+    )) as { value: StatusEvidence };
+    expect(value.events?.pagination).toEqual({
+      page: 0,
+      limit: 1000,
+      returned: 1000,
+      more: 'possible',
+      nextPage: 1,
+    });
+    expect(value.alerts?.pagination).toEqual({
+      page: 0,
+      limit: 1600,
+      returned: 1600,
+      more: 'possible',
+      nextPage: 1,
+    });
+    expect(value.limitations).toContain(
+      'The event page may be incomplete. Call ioda_find_outages with page 1, limit 1000, the same entity and window, order time_desc, includeAlerts false, and extendWindowSeconds 1209600.',
+    );
+    expect(value.limitations).toContain(
+      'The alert page may be incomplete. Call ioda_get_alerts with page 1, limit 1600, the same entity and window, and extendWindowSeconds 0.',
+    );
+  });
+});
+
+describe('merged outage events (#51)', () => {
+  it('maps mergeSources to upstream overall=true|false and validates merged and single-source rows', async () => {
+    const mergedCapture = batchCaptures['events-ci-2d-overall-alerts'];
+    const multiMethodRow = {
+      ...mergedCapture[0],
+      method: 'multiple',
+    };
+    const seen: URL[] = [];
+    const fetcher = vi.fn(async (request: URL | string) => {
+      const url = new URL(String(request));
+      seen.push(url);
+      return envelope(
+        url.searchParams.get('overall') === 'true'
+          ? [multiMethodRow, ...mergedCapture.slice(0, 2)]
+          : batchCaptures['events-ci-2d-split'].slice(0, 1),
+      );
+    });
+    const svc = service(fetcher);
+    const unmerged = await svc.getEvents(
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        from: 1795305600,
+        until: 1795478400,
+        includeAlerts: false,
+        mergeSources: false,
+        extendWindowSeconds: 1209600,
+        limit: 20,
+        page: 0,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(seen[0]?.searchParams.get('overall')).toBe('false');
+    expect(unmerged.events).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(2000);
+    const merged = await svc.getEvents(
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        from: 1795305600,
+        until: 1795478400,
+        includeAlerts: true,
+        mergeSources: true,
+        order: 'score_desc',
+        extendWindowSeconds: 1209600,
+        limit: 20,
+        page: 0,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(seen[1]?.searchParams.get('overall')).toBe('true');
+    expect(seen[1]?.searchParams.get('orderBy')).toBe('score/desc');
+    expect(seen[1]?.searchParams.get('includeAlerts')).toBe('true');
+    expect(merged.events).toEqual([multiMethodRow, ...mergedCapture.slice(0, 2)]);
+    expect(merged.events[0]).toMatchObject({ datasource: 'overall', method: 'multiple' });
+    expect(merged.events[1]).toMatchObject({ datasource: 'overall', method: 'median' });
+    expect(merged.events[2]).toMatchObject({ datasource: 'merit-nt', method: 'median' });
+  });
+});
+
+describe('multi-entity signals and active-probing loss/latency', () => {
+  const routedFetch = (expectedPath: string, expectedSource: string, respond: () => Response) =>
+    vi.fn(async (request: URL | string) => {
+      const url = new URL(String(request));
+      if (
+        url.hostname !== 'api.ioda.inetintel.cc.gatech.edu' ||
+        url.pathname !== expectedPath ||
+        url.searchParams.get('datasource') !== expectedSource
+      ) {
+        unexpected.push(url.href);
+        throw new Error(`Unmocked IODA request: ${url.href}`);
+      }
+      return respond();
+    });
+
+  it('characterizes single-entity signal fetching on a single upstream GET', async () => {
+    const ciSeries = signalCaptures['issue-52/country-ci-zz-bgp'][0]?.[0];
+    const fetcher = routedFetch('/v2/signals/raw/country/CI', 'bgp', () => envelope([[ciSeries]]));
+    const result = await service(fetcher).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        source: 'bgp',
+        from: 1795305600,
+        until: 1795478400,
+        maxPoints: 24,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.series).toEqual([ciSeries]);
+    expect(result.provenance.endpoint).toBe(
+      'https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/CI',
+    );
+  });
+
+  it.each([
+    [
+      'asn',
+      ['29571', '37190', '36924'],
+      'bgp',
+      '/v2/signals/raw/asn/29571,37190,36924',
+      signalCaptures['issue-52/asn-multi-bgp'],
+      ['29571', '37190', '36924'],
+    ],
+    [
+      'region',
+      ['581', '1829'],
+      'bgp',
+      '/v2/signals/raw/region/581,1829',
+      signalCaptures['issue-52/region-multi-bgp'],
+      ['581', '1829'],
+    ],
+    [
+      'geoasn',
+      ['29571-CI', '36924-CI'],
+      'bgp',
+      '/v2/signals/raw/geoasn/29571-CI,36924-CI',
+      signalCaptures['issue-52/geoasn-multi-bgp'],
+      ['29571-CI', '36924-CI'],
+    ],
+    [
+      'country',
+      ['CI', 'US'],
+      'gtr',
+      '/v2/signals/raw/country/CI,US',
+      signalCaptures['issue-52/country-ci-us-gtr'],
+      ['CI', 'US'],
+    ],
+  ] as const)(
+    'flattens multi-group %s %s responses in one upstream request',
+    async (entityType, entityCodes, source, expectedPath, capture, expectedCodes) => {
+      const fetcher = routedFetch(expectedPath, source, () => envelope(capture));
+      const result = await service(fetcher).getNumericSignals(
+        {
+          entityType,
+          entityCodes: [...entityCodes],
+          source,
+          from: 1795305600,
+          until: 1795478400,
+          maxPoints: 24,
+        },
+        createMockContext(),
+        budget(),
+      );
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(result.series.map((item) => item.entityCode)).toEqual([...expectedCodes]);
+      expect(result.series).toEqual(capture.flat());
+      expect(result.provenance.endpoint).toBe(
+        `https://api.ioda.inetintel.cc.gatech.edu${expectedPath}`,
+      );
+    },
+  );
+
+  it('flattens a multi-entity response containing an empty group and rejects unexpected codes or empty outer data', async () => {
+    const ci = signalCaptures['issue-52/country-ci-zz-bgp'][0]?.[0];
+    const fetcher = routedFetch('/v2/signals/raw/country/CI,US', 'bgp', () => envelope([[ci], []]));
+    const partial = await service(fetcher).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'bgp',
+        from: 1795305600,
+        until: 1795478400,
+        maxPoints: 24,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(partial.series).toEqual([ci]);
+
+    const rogue = routedFetch('/v2/signals/raw/country/CI,US', 'bgp', () =>
+      envelope([[ci], [{ ...ci, entityCode: 'FR' }]]),
+    );
+    await expect(
+      service(rogue).getNumericSignals(
+        {
+          entityType: 'country',
+          entityCodes: ['CI', 'US'],
+          source: 'bgp',
+          from: 1795305600,
+          until: 1795478400,
+          maxPoints: 24,
+        },
+        createMockContext(),
+        budget(),
+      ),
+    ).rejects.toMatchObject({
+      code: JsonRpcErrorCode.SerializationError,
+      data: { reason: 'upstream_schema' },
+    });
+    expect(rogue).toHaveBeenCalledOnce();
+
+    const emptyOuter = routedFetch('/v2/signals/raw/country/CI', 'bgp', () => envelope([]));
+    await expect(
+      service(emptyOuter).getNumericSignals(
+        {
+          entityType: 'country',
+          entityCode: 'CI',
+          source: 'bgp',
+          from: 1795305600,
+          until: 1795478400,
+          maxPoints: 24,
+        },
+        createMockContext(),
+        budget(),
+      ),
+    ).rejects.toMatchObject({
+      code: JsonRpcErrorCode.SerializationError,
+      data: { reason: 'upstream_schema' },
+    });
+    expect(emptyOuter).toHaveBeenCalledOnce();
+  });
+
+  it('unpacks multi-entity ping-slash24-loss and ping-slash24-latency in entity and canonical subtype order', async () => {
+    const lossFetch = routedFetch('/v2/signals/raw/country/CI,US', 'ping-slash24-loss', () =>
+      envelope(signalCaptures['issue-53/country-ci-us-loss']),
+    );
+    const loss = await service(lossFetch).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'ping-slash24-loss',
+        from: 1795356000,
+        until: 1795357800,
+        maxPoints: 200,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(lossFetch).toHaveBeenCalledOnce();
+    expect(loss.series.map((s) => [s.entityCode, s.subtype, s.values])).toEqual([
+      ['CI', 'loss_pct', [90.88, 90.94, 91]],
+      ['CI', 'probe_count', [5905, 5907, 5905]],
+      ['US', 'loss_pct', [35.98, 35.99, 35.96]],
+      ['US', 'probe_count', [1214728, 1214732, 1214815]],
+    ]);
+
+    const latFetch = routedFetch('/v2/signals/raw/country/CI,US', 'ping-slash24-latency', () =>
+      envelope(signalCaptures['issue-53/country-ci-us-latency']),
+    );
+    const latency = await service(latFetch).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCodes: ['CI', 'US'],
+        source: 'ping-slash24-latency',
+        from: 1795356000,
+        until: 1795357800,
+        maxPoints: 200,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(latFetch).toHaveBeenCalledOnce();
+    expect(latency.series.map((s) => [s.entityCode, s.subtype])).toEqual([
+      ['CI', 'min_latency'],
+      ['CI', 'p10_latency'],
+      ['CI', 'median_latency'],
+      ['CI', 'mean_latency'],
+      ['CI', 'p90_latency'],
+      ['CI', 'max_latency'],
+      ['US', 'min_latency'],
+      ['US', 'p10_latency'],
+      ['US', 'median_latency'],
+      ['US', 'mean_latency'],
+      ['US', 'p90_latency'],
+      ['US', 'max_latency'],
+    ]);
+    expect(latency.series[2]?.values).toEqual([190, 191, 191]);
+    expect(latency.series[9]?.values).toEqual([45.982, 45.986, 45.915]);
+  });
+
+  it('unpacks coarse float probe_count, trailing agg_values nulls, top-level nulls, extra series fields, and sorted extra agg_values keys', async () => {
+    const coarseFetch = routedFetch('/v2/signals/raw/country/CI', 'ping-slash24-loss', () =>
+      envelope(signalCaptures['issue-53/country-ci-loss-coarse']),
+    );
+    const coarse = await service(coarseFetch).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        source: 'ping-slash24-loss',
+        from: 1795305600,
+        until: 1795392000,
+        maxPoints: 6,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(coarseFetch).toHaveBeenCalledOnce();
+    expect(coarse.series).toEqual([
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        entityName: 'Cote D Ivoire',
+        entityFqid: 'geo.provider.AF.CI',
+        datasource: 'ping-slash24-loss',
+        subtype: 'loss_pct',
+        from: 1795305600,
+        until: 1795392000,
+        step: 21600,
+        nativeStep: 600,
+        values: [90.84138888888887, 90.85416666666666, 90.86444444444443, 90.91583333333332],
+      },
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        entityName: 'Cote D Ivoire',
+        entityFqid: 'geo.provider.AF.CI',
+        datasource: 'ping-slash24-loss',
+        subtype: 'probe_count',
+        from: 1795305600,
+        until: 1795392000,
+        step: 21600,
+        nativeStep: 600,
+        values: [5904.944444444444, 5905.916666666667, 5905.083333333333, 5904.333333333333],
+      },
+    ]);
+
+    const synthetic = {
+      entityType: 'country',
+      entityCode: 'CI',
+      entityName: 'Cote D Ivoire',
+      entityFqid: 'geo.provider.AF.CI',
+      datasource: 'ping-slash24-loss',
+      subtype: '',
+      from: 1795356000,
+      until: 1795357800,
+      step: 600,
+      nativeStep: 600,
+      extraMeta: { note: 'kept' },
+      values: [
+        null,
+        [{ team: 'team-2', agg_values: { loss_pct: 50, z_extra: 9, a_extra: null } }],
+        [{ team: 'team-2', agg_values: { loss_pct: null, probe_count: 100, a_extra: 3 } }],
+      ],
+    };
+    const extraFetch = routedFetch('/v2/signals/raw/country/CI', 'ping-slash24-loss', () =>
+      envelope([[synthetic]]),
+    );
+    const extra = await service(extraFetch).getNumericSignals(
+      {
+        entityType: 'country',
+        entityCode: 'CI',
+        source: 'ping-slash24-loss',
+        from: 1795356000,
+        until: 1795357800,
+        maxPoints: 200,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(extra.series.map((s) => [s.subtype, s.values])).toEqual([
+      ['loss_pct', [null, 50, null]],
+      ['probe_count', [null, null, 100]],
+      ['a_extra', [null, null, 3]],
+      ['z_extra', [null, 9, null]],
+    ]);
+    expect(extra.series.every((s) => JSON.stringify(s.extraMeta) === '{"note":"kept"}')).toBe(true);
+  });
+
+  it('returns empty series for geoasn loss capture without failing schema validation', async () => {
+    const fetcher = routedFetch('/v2/signals/raw/geoasn/29571-CI', 'ping-slash24-loss', () =>
+      envelope(signalCaptures['issue-53/geoasn-29571-ci-loss']),
+    );
+    const result = await service(fetcher).getNumericSignals(
+      {
+        entityType: 'geoasn',
+        entityCode: '29571-CI',
+        source: 'ping-slash24-loss',
+        from: 1795356000,
+        until: 1795377600,
+        maxPoints: 200,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.series).toEqual([]);
+  });
+
+  it.each([
+    ['empty bucket array', [[]]],
+    [
+      'multi-item bucket array (two prober groups)',
+      [
+        [
+          { team: 'team-1', agg_values: { loss_pct: 10, probe_count: 100 } },
+          { team: 'team-2', agg_values: { loss_pct: 20, probe_count: 200 } },
+        ],
+      ],
+    ],
+    ['raw scalar value from single-frame fallback', [90.88]],
+    ['unwrapped object bucket', [{ team: 'team-2', agg_values: { loss_pct: 90.88 } }]],
+    ['bucket missing agg_values', [[{ country_code: 'CI', team: 'team-2' }]]],
+    ['non-object array agg_values', [[{ team: 'team-2', agg_values: [90.88] }]]],
+    ['string value inside agg_values', [[{ team: 'team-2', agg_values: { loss_pct: '90.88' } }]]],
+    ['boolean value inside agg_values', [[{ team: 'team-2', agg_values: { loss_pct: true } }]]],
+  ] as const)(
+    'rejects malformed probing-metric bucket (%s) as upstream_schema without retry',
+    async (_, badValues) => {
+      const badSeries = {
+        entityType: 'country',
+        entityCode: 'CI',
+        datasource: 'ping-slash24-loss',
+        subtype: '',
+        from: 1795356000,
+        until: 1795356600,
+        step: 600,
+        nativeStep: 600,
+        values: badValues,
+      };
+      const fetcher = routedFetch('/v2/signals/raw/country/CI', 'ping-slash24-loss', () =>
+        envelope([[badSeries]]),
+      );
+      await expect(
+        service(fetcher).getNumericSignals(
+          {
+            entityType: 'country',
+            entityCode: 'CI',
+            source: 'ping-slash24-loss',
+            from: 1795356000,
+            until: 1795356600,
+            maxPoints: 200,
+          },
+          createMockContext(),
+          budget(),
+        ),
+      ).rejects.toMatchObject({
+        code: JsonRpcErrorCode.SerializationError,
+        data: { reason: 'upstream_schema' },
+      });
+      expect(fetcher).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+describe('entity search folding and cache (#48)', () => {
+  /** Simulates IODA's `/entities/query`: literal PostgreSQL ILIKE when `search` is present, else raw page slice. */
+  function ilike(name: string, search: string): boolean {
+    let pattern = '';
+    for (let index = 0; index < search.length; index++) {
+      const char = search[index] ?? '';
+      if (char === '%') pattern += '[\\s\\S]*';
+      else if (char === '_') pattern += '[\\s\\S]';
+      else
+        pattern += (char === '\\' ? (search[++index] ?? '') : char).replace(
+          /[$()*+.?[\\\]^{|}]/g,
+          '\\$&',
+        );
+    }
+    return new RegExp(pattern, 'i').test(name);
+  }
+  function entitiesFetch(
+    overrides: {
+      countries?: typeof foldingFixture.countries;
+      regions?: typeof foldingFixture.regions;
+      regionsIr?: typeof foldingFixture.regionsIr;
+    } = {},
+  ) {
+    const datasets = {
+      country: overrides.countries ?? foldingFixture.countries,
+      region: overrides.regions ?? foldingFixture.regions,
+      regionsIr: overrides.regionsIr ?? foldingFixture.regionsIr,
+    };
+    return vi.fn(async (request: URL | string) => {
+      const url = new URL(String(request));
+      if (
+        url.hostname !== 'api.ioda.inetintel.cc.gatech.edu' ||
+        url.pathname !== '/v2/entities/query'
+      ) {
+        unexpected.push(url.href);
+        throw new Error(`Unmocked IODA request: ${url.href}`);
+      }
+      const type = url.searchParams.get('entityType') ?? '';
+      const related = url.searchParams.get('relatedTo');
+      const search = url.searchParams.get('search');
+      const code = url.searchParams.get('entityCode');
+      const limit = Number(url.searchParams.get('limit') ?? '2000');
+      const page = Number(url.searchParams.get('page') ?? '0');
+      let rows: readonly { code: string; name: string }[] =
+        type === 'country'
+          ? datasets.country
+          : type === 'region'
+            ? related === 'country/IR'
+              ? datasets.regionsIr
+              : related
+                ? []
+                : datasets.region
+            : [];
+      if (code) rows = rows.filter((row) => row.code === code);
+      if (search !== null) rows = rows.filter((row) => ilike(row.name, search));
+      const slice = rows.slice(page * limit, (page + 1) * limit);
+      return Response.json({
+        error: null,
+        data: slice,
+        metadata: foldingFixture.metadata,
+        copyright: foldingFixture.copyright,
+      });
+    });
+  }
+
+  it.each(['country', 'region', 'asn', 'geoasn'] as const)(
+    'keeps plain %s listing (no query) on the single-page upstream path without caching',
+    async (entityType) => {
+      const fetcher = entitiesFetch();
+      const instance = service(fetcher);
+      await instance.searchEntities(
+        { entityType, limit: 5, page: 0 },
+        createMockContext(),
+        budget(),
+      );
+      await vi.advanceTimersByTimeAsync(2000);
+      await instance.searchEntities(
+        { entityType, limit: 5, page: 0 },
+        createMockContext(),
+        budget(),
+      );
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      const sent = new URL(String(fetcher.mock.calls[0]?.[0])).searchParams;
+      expect(sent.get('limit')).toBe('5');
+      expect(sent.has('search')).toBe(false);
+    },
+  );
+  it.each([
+    ['asn', 'Telegram_Messenger', 'Telegram\\_Messenger'],
+    ['geoasn', 'ir\\an%_x', 'ir\\\\an\\%\\_x'],
+  ] as const)(
+    'keeps %s queries on single-page upstream search with backslash/wildcard escaping',
+    async (entityType, query, escaped) => {
+      const fetcher = entitiesFetch();
+      const instance = service(fetcher);
+      await instance.searchEntities(
+        { entityType, query, limit: 10, page: 1 },
+        createMockContext(),
+        budget(),
+      );
+      expect(fetcher).toHaveBeenCalledOnce();
+      const sent = new URL(String(fetcher.mock.calls[0]?.[0])).searchParams;
+      expect(sent.get('search')).toBe(escaped);
+      expect(sent.get('limit')).toBe('10');
+      expect(sent.get('page')).toBe('1');
+    },
+  );
+
+  it.each([
+    ['country', "Côte d'Ivoire", ['CI']],
+    ['country', 'Vietnam', ['VN']],
+    ['country', 'Bosnia & Herzegovina', ['BA']],
+    ['country', 'Trinidad & Tobago', ['TT']],
+    ['country', 'Curaçao', ['CW']],
+    ['country', 'St Pierre', ['PM']],
+    ['region', 'Quebec', ['581']],
+    ['region', 'Sao Paulo', ['478']],
+    ['region', 'Bolivar', ['951', '4495', '743']],
+    ['region', 'Mellieha', ['2684']],
+    ['region', 'Lodz', ['3296']],
+    ['region', 'Da Nang', ['4555']],
+    ['region', 'Gence', ['191']],
+    ['region', 'More og Romsdal', ['3001']],
+    ['region', 'Baki', ['201']],
+    ['region', 'Ismayilli', ['217']],
+    ['region', 'Hofudborgarsvaedi', ['1878']],
+    ['region', 'Kampong Spoe', ['2116']],
+    ['region', 'Dun Laoghaire Rathdown', ['1797']],
+    ['region', 'Asir', ['3510']],
+    ['region', 'Al Ismailiyah', ['972']],
+    ['region', 'St Pauls Bay', ['2685']],
+  ] as const)(
+    'matches %s query %j via local folding to %j',
+    async (entityType, query, expectedCodes) => {
+      const fetcher = entitiesFetch();
+      const result = await service(fetcher).searchEntities(
+        { entityType, query, limit: 20, page: 0 },
+        createMockContext(),
+        budget(),
+      );
+      expect(result.entities.map((row) => row.code)).toEqual(expectedCodes);
+      expect(fetcher).toHaveBeenCalledOnce();
+      const sent = new URL(String(fetcher.mock.calls[0]?.[0])).searchParams;
+      expect(sent.has('search')).toBe(false);
+      expect(sent.get('limit')).toBe('2800');
+    },
+  );
+  it.each([
+    ['country', 'Congo', ['CG', 'CD']],
+    ['country', 'Samoa', ['WS', 'AS']],
+    ['country', 'Georgia', ['GE', 'GS']],
+    ['region', 'Georgia', ['4438', '3561', '4859']],
+  ] as const)(
+    'sorts exact folded %s matches ahead of partial matches for %j',
+    async (entityType, query, expectedCodes) => {
+      const fetcher = entitiesFetch();
+      const result = await service(fetcher).searchEntities(
+        { entityType, query, limit: 20, page: 0 },
+        createMockContext(),
+        budget(),
+      );
+      expect(result.entities.map((row) => row.code)).toEqual(expectedCodes);
+    },
+  );
+  it('reuses the 24h BoundedCache across unscoped country queries and honors injected now + dispose()', async () => {
+    let clock = 1792540800000;
+    const fetcher = entitiesFetch();
+    const instance = new IodaService({ fetch: fetcher as typeof fetch, now: () => clock });
+    instances.push(instance);
+
+    const first = await instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: clock + 45_000 },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(first.entities.map((row) => row.code)).toEqual(['VN']);
+    const initialFetchedAt = first.provenance.fetchedAt;
+
+    clock += 24 * 60 * 60 * 1000 - 1;
+    const warm = await instance.searchEntities(
+      { entityType: 'country', query: "Côte d'Ivoire", limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: clock + 45_000 },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(warm.entities.map((row) => row.code)).toEqual(['CI']);
+    expect(warm.provenance.fetchedAt).toBe(initialFetchedAt);
+    expect(warm.provenance.copyright).toBe(foldingFixture.copyright);
+
+    clock += 1;
+    await vi.advanceTimersByTimeAsync(2000);
+    const expired = await instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: clock + 45_000 },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(expired.provenance.fetchedAt).not.toBe(initialFetchedAt);
+
+    instance.dispose();
+    const fresh = new IodaService({ fetch: fetcher as typeof fetch, now: () => clock });
+    instances.push(fresh);
+    await fresh.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: clock + 45_000 },
+    );
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it('folds scoped relatedTo region queries locally without touching the unscoped cache', async () => {
+    const fetcher = entitiesFetch();
+    const instance = service(fetcher);
+    const scoped = await instance.searchEntities(
+      {
+        entityType: 'region',
+        query: 'Kohgiluyeh & Buyer Ahmad',
+        relatedToType: 'country',
+        relatedToCode: 'IR',
+        limit: 20,
+        page: 0,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(scoped.entities.map((row) => row.code)).toEqual(['1822']);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get('relatedTo')).toBe(
+      'country/IR',
+    );
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.has('search')).toBe(false);
+
+    // Unscoped region query must still fetch cold (scoped load did not populate the unscoped cache)
+    await vi.advanceTimersByTimeAsync(2000);
+    const unscoped = await instance.searchEntities(
+      { entityType: 'region', query: 'Quebec', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(unscoped.entities.map((row) => row.code)).toEqual(['581']);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    // Scoped query again must NOT read the unscoped cache
+    await vi.advanceTimersByTimeAsync(2000);
+    const scopedAgain = await instance.searchEntities(
+      {
+        entityType: 'region',
+        query: 'Quebec',
+        relatedToType: 'country',
+        relatedToCode: 'IR',
+        limit: 20,
+        page: 0,
+      },
+      createMockContext(),
+      budget(),
+    );
+    expect(scopedAgain.entities).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it('folds non-decomposing letters, Greek Final_Sigma, NFKD expansions, dashes, and apostrophes', () => {
+    expect(foldEntityName('øłđħıßẞæœðÐþÞə')).toBe('oldhissssaeoeddththe');
+    expect(foldEntityName('İsmayıllı')).toBe('ismayilli');
+    expect(foldEntityName('ΟΔΥΣΣΕΥΣ')).toBe(foldEntityName('οδυσσευς'));
+    expect(foldEntityName('Ⅳ™')).toBe('ivtm');
+    expect(foldEntityName('Bosnia & Herzegovina')).toBe('bosniaandherzegovina');
+    expect(foldEntityName('& Tobago')).toBe('andtobago');
+    expect(foldEntityName("St. A's ‘B’ ‛Cʼ ʻDʹ ′E` ´F–G—H-I")).toBe('stasbcdefghi');
+    expect(foldEntityName('---')).toBe('');
+    expect(foldEntityName('...')).toBe('');
+    expect(foldEntityName("'''`´")).toBe('');
+    expect(foldEntityName('\u0301\u0301')).toBe('');
+    expect(foldEntityName('&')).toBe('');
+    expect(foldEntityName(' & ')).toBe('');
+    expect(foldEntityName('&&')).toBe('');
+    expect(foldEntityName('& - .\u0301')).toBe('');
+  });
+  it.each(['%', '_', 'i_an', 'ir\\an', '...', '---', "'''", '\u0301\u0301', '&', '&&', '& - .'])(
+    'returns no country rows for wildcard or empty-folded query %j',
+    async (query) => {
+      const fetcher = entitiesFetch();
+      const result = await service(fetcher).searchEntities(
+        { entityType: 'country', query, limit: 20, page: 0 },
+        createMockContext(),
+        budget(),
+      );
+      expect(result.entities).toEqual([]);
+      expect(result.pagination).toEqual({ page: 0, limit: 20, returned: 0, more: 'no' });
+    },
+  );
+  it('falls back to raw case-insensitive substring matching when the folded needle is empty', async () => {
+    const fetcher = entitiesFetch();
+    const instance = service(fetcher);
+    const apo = await instance.searchEntities(
+      { entityType: 'region', query: "'", limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(apo.entities.map((row) => row.code)).toEqual(['159', '2685']);
+    const backtick = await instance.searchEntities(
+      { entityType: 'region', query: '`', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(backtick.entities.map((row) => row.code)).toEqual(['972', '3510']);
+    const dashes = await instance.searchEntities(
+      { entityType: 'region', query: '---', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(dashes.entities).toEqual([]);
+    // Single cached region load served all three queries.
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+  it('pages multi-page full region loads, deduplicates codes, and reuses cache across local pages', async () => {
+    const page0 = Array.from({ length: 2800 }, (_, index) => ({
+      code: String(10_000 + index),
+      name: index < 3 ? `Target ${index}` : `Filler ${index}`,
+      type: 'region',
+      subnames: [],
+    }));
+    const page1 = [
+      // Duplicate code from page 0 must keep page 0's row.
+      { code: '10000', name: 'Duplicate Should Not Replace', type: 'region', subnames: [] },
+      { code: '581', name: 'Québec', type: 'region', subnames: [] },
+    ];
+    const fetcher = vi.fn(async (request: URL | string) => {
+      const url = new URL(String(request));
+      if (
+        url.hostname !== 'api.ioda.inetintel.cc.gatech.edu' ||
+        url.pathname !== '/v2/entities/query'
+      ) {
+        unexpected.push(url.href);
+        throw new Error(`Unmocked IODA request: ${url.href}`);
+      }
+      expect(url.searchParams.get('limit')).toBe('2800');
+      expect(url.searchParams.has('search')).toBe(false);
+      const page = Number(url.searchParams.get('page'));
+      return Response.json({
+        error: null,
+        data: page === 0 ? page0 : page === 1 ? page1 : [],
+        copyright: foldingFixture.copyright,
+      });
+    });
+    const instance = service(fetcher);
+    const pending = instance.searchEntities(
+      { entityType: 'region', query: 'Target', limit: 2, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    const firstPage = await pending;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(firstPage.entities.map((row) => row.code)).toEqual(['10000', '10001']);
+    expect(firstPage.pagination).toEqual({
+      page: 0,
+      limit: 2,
+      returned: 2,
+      more: 'possible',
+      nextPage: 1,
+    });
+
+    // Second local page hits the cache (0 upstream requests) and ends cleanly.
+    const secondPage = await instance.searchEntities(
+      { entityType: 'region', query: 'Target', limit: 2, page: 1 },
+      createMockContext(),
+      budget(),
+    );
+    expect(secondPage.entities.map((row) => row.code)).toEqual(['10002']);
+    expect(secondPage.pagination).toEqual({ page: 1, limit: 2, returned: 1, more: 'no' });
+
+    // Exact match count equal to limit sets more: 'no' without nextPage.
+    const exactFit = await instance.searchEntities(
+      { entityType: 'region', query: 'Target', limit: 3, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(exactFit.entities.map((row) => row.code)).toEqual(['10000', '10001', '10002']);
+    expect(exactFit.pagination).toEqual({ page: 0, limit: 3, returned: 3, more: 'no' });
+
+    // Page past the end returns empty with more: 'no'.
+    const pastEnd = await instance.searchEntities(
+      { entityType: 'region', query: 'Target', limit: 2, page: 5 },
+      createMockContext(),
+      budget(),
+    );
+    expect(pastEnd.entities).toEqual([]);
+    expect(pastEnd.pagination).toEqual({ page: 5, limit: 2, returned: 0, more: 'no' });
+
+    // Page 1 row is searchable, and duplicate code from page 1 was dropped.
+    const quebec = await instance.searchEntities(
+      { entityType: 'region', query: 'Quebec', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(quebec.entities.map((row) => row.code)).toEqual(['581']);
+    const dup = await instance.searchEntities(
+      { entityType: 'region', query: 'Duplicate', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(dup.entities).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('caps full-list pagination against an infinite-page upstream', async () => {
+    const fetcher = vi.fn(async (request: URL | string) => {
+      const url = new URL(String(request));
+      if (url.hostname !== 'api.ioda.inetintel.cc.gatech.edu')
+        throw new Error(`Unmocked IODA request: ${url.href}`);
+      const page = Number(url.searchParams.get('page'));
+      return envelope(
+        Array.from({ length: 2800 }, (_, index) => ({
+          code: String(page * 2800 + index),
+          name: index === 0 ? `Page${page}` : 'Filler',
+        })),
+      );
+    });
+    const pending = service(fetcher).searchEntities(
+      { entityType: 'region', query: 'Page9', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    await vi.advanceTimersByTimeAsync(20_000);
+    const result = await pending;
+    expect(fetcher).toHaveBeenCalledTimes(10);
+    expect(result.entities.map((row) => row.code)).toEqual(['25200']);
+  });
+  it('coalesces concurrent misses so one caller cancelling does not abort another, and last waiter aborts load', async () => {
+    let gate = Promise.withResolvers<Response>();
+    const signals: (AbortSignal | undefined)[] = [];
+    const fetcher = vi.fn(async (_request: URL | string, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      return await gate.promise;
+    });
+    const instance = new IodaService({ fetch: fetcher as typeof fetch });
+    instances.push(instance);
+
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    const callerA = instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext({ signal: controllerA.signal }),
+      budget(),
+    );
+    const callerB = instance.searchEntities(
+      { entityType: 'country', query: "Côte d'Ivoire", limit: 20, page: 0 },
+      createMockContext({ signal: controllerB.signal }),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const rejectA = expect(callerA).rejects.toMatchObject({
+      code: JsonRpcErrorCode.RequestCancelled,
+      data: { reason: 'request_cancelled' },
+    });
+    controllerA.abort();
+    await rejectA;
+    // Shared load is still alive for callerB.
+    expect(signals[0]?.aborted).toBe(false);
+
+    gate.resolve(
+      Response.json({
+        error: null,
+        data: foldingFixture.countries,
+        copyright: foldingFixture.copyright,
+      }),
+    );
+    const resultB = await callerB;
+    expect(resultB.entities.map((row) => row.code)).toEqual(['CI']);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Now test all waiters leaving on a fresh region miss: load signal aborts and next caller reloads.
+    gate = Promise.withResolvers<Response>();
+    await vi.advanceTimersByTimeAsync(2000);
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const r1 = instance.searchEntities(
+      { entityType: 'region', query: 'Quebec', limit: 20, page: 0 },
+      createMockContext({ signal: c1.signal }),
+      budget(),
+    );
+    const r2 = instance.searchEntities(
+      { entityType: 'region', query: 'Bolivar', limit: 20, page: 0 },
+      createMockContext({ signal: c2.signal }),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const reject1 = expect(r1).rejects.toMatchObject({
+      code: JsonRpcErrorCode.RequestCancelled,
+      data: { reason: 'request_cancelled' },
+    });
+    const reject2 = expect(r2).rejects.toMatchObject({
+      code: JsonRpcErrorCode.RequestCancelled,
+      data: { reason: 'request_cancelled' },
+    });
+    c1.abort();
+    await reject1;
+    expect(signals[1]?.aborted).toBe(false);
+    c2.abort();
+    await reject2;
+    expect(signals[1]?.aborted).toBe(true);
+
+    // Subsequent caller starts a fresh load after the aborted one was forgotten.
+    gate = Promise.withResolvers<Response>();
+    await vi.advanceTimersByTimeAsync(2000);
+    const r3 = instance.searchEntities(
+      { entityType: 'region', query: 'Quebec', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    gate.resolve(Response.json({ error: null, data: foldingFixture.regions }));
+    expect((await r3).entities.map((row) => row.code)).toEqual(['581']);
+  });
+  it('isolates a tight caller deadline from concurrent waiters and never caches failed loads', async () => {
+    const gate = Promise.withResolvers<Response>();
+    const fetcher = vi.fn(async () => await gate.promise);
+    const instance = service(fetcher);
+    const now = Date.now();
+
+    const shortCaller = instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: now + 3000 },
+    );
+    const normalCaller = instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      { deadline: now + 45_000 },
+    );
+    const shortRejection = expect(shortCaller).rejects.toMatchObject({
+      code: JsonRpcErrorCode.Timeout,
+      data: { reason: 'upstream_timeout' },
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    await shortRejection;
+    gate.resolve(Response.json({ error: null, data: foldingFixture.countries }));
+    expect((await normalCaller).entities.map((row) => row.code)).toEqual(['VN']);
+    expect(fetcher).toHaveBeenCalledOnce();
+
+    // Failed upstream load is not cached.
+    const failing = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('', { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ error: null, data: foldingFixture.countries }));
+    const retryInstance = service(failing);
+    await expect(
+      retryInstance.searchEntities(
+        { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+        createMockContext(),
+        budget(),
+      ),
+    ).rejects.toMatchObject({ data: { reason: 'upstream_rate_limited' } });
+    await vi.advanceTimersByTimeAsync(2000);
+    const recovered = await retryInstance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(recovered.entities.map((row) => row.code)).toEqual(['VN']);
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+  it('keeps exact entityCode lookups off the folded cache', async () => {
+    const fetcher = entitiesFetch();
+    const instance = service(fetcher);
+    const exact = await instance.searchEntities(
+      { entityType: 'country', entityCode: 'VN', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(exact.entities.map((row) => row.code)).toEqual(['VN']);
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get('entityCode')).toBe('VN');
+    await vi.advanceTimersByTimeAsync(2000);
+    const folded = await instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(folded.entities.map((row) => row.code)).toEqual(['VN']);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('rejects a warm cached hit when the invocation deadline has already expired', async () => {
+    const fetcher = entitiesFetch();
+    const instance = service(fetcher);
+    const primed = await instance.searchEntities(
+      { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+      createMockContext(),
+      budget(),
+    );
+    expect(primed.entities.map((row) => row.code)).toEqual(['VN']);
+    expect(fetcher).toHaveBeenCalledOnce();
+    await expect(
+      instance.searchEntities(
+        { entityType: 'country', query: 'Vietnam', limit: 20, page: 0 },
+        createMockContext(),
+        { deadline: Date.now() },
+      ),
+    ).rejects.toMatchObject({
+      code: JsonRpcErrorCode.Timeout,
+      data: { reason: 'upstream_timeout' },
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+});
+
+describe('entity folding timing linearity', () => {
+  /** Minimum thread CPU time in ms across three runs, with baseline re-timed beside each size. */
+  function foldCpuMs(text: string): number {
+    let fastestMs = Number.POSITIVE_INFINITY;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const start = process.threadCpuUsage();
+      foldEntityName(text);
+      const used = process.threadCpuUsage(start);
+      fastestMs = Math.min(fastestMs, (used.user + used.system) / 1000);
+    }
+    return fastestMs;
+  }
+  it.each([
+    ['alternating combining-mark classes', (n: number) => `a${'\u0300\u0316'.repeat(n / 2)}`],
+    ['Greek Sigma with combining marks', (n: number) => `a${'\u0300\u0316'.repeat(n / 2)}\u03A3`],
+    [
+      'long combining-mark line ending in a break',
+      (n: number) => `a${'\u0300\u0316'.repeat(n / 2)}\ny`,
+    ],
+    ['breaks throughout combining marks', (n: number) => 'a\u0300\u0316\r\n'.repeat(n / 5)],
+    [
+      'mixed punctuation, dashes, apostrophes, and marks',
+      (n: number) => "é-\u2013'`&\u0300\u0316".repeat(n / 8),
+    ],
+  ])(
+    'foldEntityName CPU growth stays linear for %s across 5k to 320k characters',
+    (_, shape) => {
+      vi.useRealTimers();
+      for (let warm = 0; warm < 25; warm++) foldEntityName(shape(256));
+      const baseInput = shape(5120);
+      let maxRatio = 0;
+      for (let size = 5120; size <= 327_680; size *= 2) {
+        const baselineMs = foldCpuMs(baseInput);
+        const ms = foldCpuMs(shape(size));
+        expect(ms, `size ${size}`).toBeLessThan(250);
+        maxRatio = Math.max(maxRatio, ms / Math.max(baselineMs, 0.05));
+      }
+      expect(maxRatio).toBeLessThan(256);
+    },
+    0,
+  );
 });
